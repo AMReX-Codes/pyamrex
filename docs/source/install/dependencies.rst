@@ -13,7 +13,7 @@ Please see installation instructions below.
 - `pybind11 3.0.0+ <https://github.com/pybind/pybind11/>`__: we automatically download and compile a copy
 - `Python 3.11+ <https://www.python.org>`__
 
-  - `numpy 1.15+ <https://numpy.org>`__ (1.23+ for ``numpy.from_dlpack``, 2.1+ for DLPack device requests and read-only views)
+  - `NumPy 2.0+ <https://numpy.org>`__ (2.1+ for DLPack device requests and read-only views)
   - `typing_extensions 4.12+ <https://pypi.org/project/typing-extensions/>`__ (used in our ``.pyi`` stubs files)
 
 Optional dependencies include:

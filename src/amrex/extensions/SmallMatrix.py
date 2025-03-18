@@ -51,7 +51,7 @@ def smallmatrix_to_numpy(self, copy=False, order="F"):
     import numpy as np
 
     # SmallMatrix data is always host-side
-    data = np.array(self, copy=copy)
+    data = np.asarray(self, copy=copy)
 
     return _reorder(data, order)
 

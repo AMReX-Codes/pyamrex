@@ -58,7 +58,7 @@ pyAMReX depends on the following popular third party software.
 - [AMReX *development*](https://amrex-codes.github.io): we automatically download and compile a copy of AMReX
 - [pybind11](https://github.com/pybind/pybind11/) 3.0.0+: we automatically download and compile a copy of pybind11 ([new BSD](https://github.com/pybind/pybind11/blob/master/LICENSE))
   - [Python](https://python.org) 3.11+
-  - [Numpy](https://numpy.org) 1.15+
+  - [NumPy](https://numpy.org) 2.0+
 
 Optional dependencies include:
 - [mpi4py](https://mpi4py.readthedocs.io) 2.1+: for multi-node and/or multi-GPU execution
