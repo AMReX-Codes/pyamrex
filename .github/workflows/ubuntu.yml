@@ -24,6 +24,8 @@ jobs:
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       name: Install Python
       with:
+        # Intentionally the oldest supported Python version (python_requires
+        # in setup.py); the GNU@14 Debug job covers the newest one.
         python-version: '3.11'
     - name: Dependencies
       run: |
@@ -68,6 +70,13 @@ jobs:
       CXXFLAGS: "-Werror -Wno-error=deprecated-declarations -Wshadow -Woverloaded-virtual -Wunreachable-code -fno-operator-names"
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      name: Install Python
+      with:
+        # Intentionally the newest supported Python version (see the setup.py
+        # classifiers); the GNU@11 job covers the oldest one. Pinned, not
+        # '3.x', so coverage does not silently move to an unreleased version.
+        python-version: '3.15'
     - name: Dependencies
       run: |
         .github/workflows/dependencies/dependencies_gcc.sh 14
@@ -86,6 +95,10 @@ jobs:
         export CCACHE_MAXSIZE=600M
         ccache -z
 
+        # fail early if python3 is not the setup-python interpreter (the
+        # runner's system Python is 3.12) and keep in sync with python-version
+        python3 -c "import sys; assert sys.version_info[:2] == (3, 15), sys.version"
+
         export CC=$(which gcc-14)
         export CXX=$(which g++-14)
         python3 -m pip install -U pip
@@ -96,6 +109,7 @@ jobs:
         cmake -S . -B build               \
               -DBUILDNAME=Linux-GCC-DP-MPI-Debug \
               -DSITE=GitHub               \
+              -DPython_EXECUTABLE=$(which python3) \
               -DCMAKE_BUILD_TYPE=Debug    \
               -DCMAKE_VERBOSE_MAKEFILE=ON \
               -DBUILD_SHARED_LIBS=ON      \
