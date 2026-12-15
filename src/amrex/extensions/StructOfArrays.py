@@ -6,9 +6,40 @@ Authors: Axel Huebl
 License: BSD-3-Clause-LBNL
 """
 
+import functools
 from collections import namedtuple
 
 from .dlpack_helpers import xp_module_name
+
+
+@functools.cache
+def _soa_tuple_type(type_name, suffix):
+    """The namedtuple type returned by the StructOfArrays converters.
+
+    Creating a namedtuple type is expensive (tens of microseconds), so the
+    type is created once per SoA type name and array module suffix.
+
+    This is safe even if components are added at runtime: the tuple fields
+    are always real, int and idcpu, while the component names are keys of
+    the per-call dicts. Only the type is cached; the dicts and arrays are
+    created on every call, since a resize or redistribute can reallocate
+    the particle data.
+
+    Parameters
+    ----------
+    type_name : string
+        Class name of the StructOfArrays, e.g., "StructOfArrays_2_0_idcpu_default".
+    suffix : string
+        Suffix for the namedtuple type name, e.g., "np".
+
+    Returns
+    -------
+    type
+        A namedtuple type with the fields real, int and idcpu.
+    """
+    return namedtuple(
+        type_name + "_" + suffix, ["real", "int", "idcpu"], module=__name__
+    )
 
 
 def _soa_convert(self, converter_name, suffix, copy):
@@ -38,7 +69,7 @@ def _soa_convert(self, converter_name, suffix, copy):
     if self.size == 0:
         raise ValueError("SoA is empty.")
 
-    SoA_tuple = namedtuple(type(self).__name__ + "_" + suffix, ["real", "int", "idcpu"])
+    SoA_tuple = _soa_tuple_type(type(self).__name__, suffix)
 
     def convert(component):
         return getattr(component, converter_name)(copy=copy)
