@@ -455,6 +455,46 @@ def test_soa_pc_numpy(soa_particle_container, Npart):
     # Manual: Pure SoA Compute PC Simple pti END
 
 
+def test_soa_pc_converter_runtime_comps(soa_particle_container):
+    """SoA converters reuse one namedtuple type per SoA type.
+
+    Results must still be complete if components are added at runtime.
+    """
+    pc = soa_particle_container
+
+    def convert_all():
+        return [
+            pti.soa().to_numpy(copy=True)
+            for lvl in range(pc.finest_level + 1)
+            for pti in pc.iterator(level=lvl)
+        ]
+
+    before = convert_all()
+    assert len(before) > 0
+    soa_type = type(before[0])
+    assert soa_type.__name__.startswith("StructOfArrays_")
+    assert soa_type.__name__.endswith("_np")
+    assert soa_type._fields == ("real", "int", "idcpu")
+    assert all(type(soa) is soa_type for soa in before)
+
+    pc.add_real_comp("new_real", True)
+    pc.add_int_comp("new_int", True)
+    for lvl in range(pc.finest_level + 1):
+        for pti in pc.iterator(level=lvl):
+            soa = pti.soa()
+            soa.get_real_data("new_real").assign(2.5)
+            soa.get_int_data("new_int").assign(7)
+
+    after = convert_all()
+    assert len(after) == len(before)
+    for soa_before, soa_after in zip(before, after):
+        assert type(soa_after) is soa_type
+        assert list(soa_after.real) == list(soa_before.real) + ["new_real"]
+        assert list(soa_after.int) == list(soa_before.int) + ["new_int"]
+        assert np.all(soa_after.real["new_real"] == 2.5)
+        assert np.all(soa_after.int["new_int"] == 7)
+
+
 def test_pc_numpy(particle_container, Npart):
     """Used in docs/source/usage/compute.rst"""
     pc = particle_container
