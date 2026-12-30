@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -54,10 +55,9 @@ namespace pyAMReX
             py::ssize_t(sizeof(T) * a4.template get_stride<1>()),
             py::ssize_t(sizeof(T))  // fastest varying index
         );
-        bool const read_only = false;  // note: we could decide on is_not_const,
-                                       // but many libs, e.g. PyTorch, do not
-                                       // support read-only and will raise
-                                       // warnings, casting to read-write
+        // NumPy enforces this. Some libraries, e.g., PyTorch, do not support read-only
+        // arrays: they warn and cast to read-write.
+        bool const read_only = !is_not_const<T>();
         d["data"] = py::make_tuple(std::intptr_t(a4.dataPtr()), read_only);
         // note: if we want to keep the same global indexing with non-zero
         //       box small_end as in AMReX, then we can explore playing with
@@ -117,6 +117,89 @@ namespace pyAMReX
         return info;
     }
 
+    /** Access an element of an Array4 with indices from Python
+     *
+     * AMReX itself only checks indices with AMReX_BOUND_CHECK, and then aborts.
+     * Negative indices are regular ones, e.g., of guard cells, and do not count
+     * from the end.
+     */
+    template<typename T>
+    T &
+    checked_element (Array4<T> const & a4, int i, int j, int k, int n = 0)
+    {
+        std::array<int, 4> const index = {i, j, k, n};
+        for (int d = 0; d < 4; ++d) {
+            if (index[d] < a4.begin[d] || index[d] >= a4.end[d]) {
+                std::stringstream s;
+                s << "Array4 index (" << i << ", " << j << ", " << k << ", " << n
+                  << ") is out of bounds: index " << d << " must be >= " << a4.begin[d]
+                  << " and < " << a4.end[d] << ".";
+                throw py::index_error(s.str());
+            }
+        }
+        if (a4.dataPtr() == nullptr)
+            throw py::value_error("This Array4 has no memory, e.g., because its fab is not allocated.");
+
+        return a4(i, j, k, n);
+    }
+
+    /** Create an Array4 that views a range of the components of another one
+     *
+     * AMReX itself does not check the range.
+     *
+     * @param a4 view to take the components from
+     * @param start_comp first component
+     * @param num_comp number of components, by default all from start_comp on
+     */
+    template<typename T>
+    Array4<T>
+    component_range (Array4<T> const & a4, int start_comp, std::optional<int> num_comp = std::nullopt)
+    {
+        int const available = a4.nComp();
+        if (start_comp < 0 || start_comp > available)
+            throw py::value_error("Cannot view components from " + std::to_string(start_comp) +
+                " on, because this Array4 has " + std::to_string(available) + " component(s).");
+
+        int const num = num_comp.value_or(available - start_comp);
+        if (num < 0 || num > available - start_comp)
+            throw py::value_error("Cannot view " + std::to_string(num) + " component(s) from " +
+                std::to_string(start_comp) + " on, because this Array4 has " +
+                std::to_string(available) + " component(s).");
+
+        // do not offset a null pointer, so that the result still shows that it has no memory
+        return Array4<T>(a4, a4.dataPtr() == nullptr ? 0 : start_comp, num);
+    }
+
+    /** Create a function that copies elements from the memory of a pointer to the host
+     *
+     * Only device and managed memory need a device-to-host copy. The host copies its own
+     * memory, e.g., of a NumPy array, and pinned memory directly.
+     *
+     * The copy can be asynchronous: call Gpu::streamSynchronize() after the last one.
+     *
+     * @param p a pointer into the source memory
+     */
+    template<typename T>
+    auto
+    make_copy_to_host (T const * p)
+    {
+        auto const device_type = dlpack::detect_device_from_pointer(p).device_type;
+        bool const is_host = device_type == kDLCPU ||
+                             device_type == kDLCUDAHost ||
+                             device_type == kDLROCMHost;
+
+        // the device might still write to pinned memory
+        if (is_host) { Gpu::streamSynchronize(); }
+
+        return [is_host] (T const * first, T const * last, T * dst) {
+            if (is_host) {
+                std::copy(first, last, dst);
+            } else {
+                Gpu::copyAsync(Gpu::deviceToHost, first, last, dst);
+            }
+        };
+    }
+
     template< typename T >
     void make_Array4(py::module &m, std::string typestr)
     {
@@ -149,8 +232,12 @@ namespace pyAMReX
 
             .def(py::init< >())
             .def(py::init< Array4<T> const & >(), py::keep_alive<1, 2>())
-            .def(py::init< Array4<T> const &, int >(), py::keep_alive<1, 2>())
-            .def(py::init< Array4<T> const &, int, int >(), py::keep_alive<1, 2>())
+            .def(py::init([](Array4<T> const & a4, int start_comp) {
+                return pyAMReX::component_range(a4, start_comp);
+            }), py::keep_alive<1, 2>())
+            .def(py::init([](Array4<T> const & a4, int start_comp, int num_comp) {
+                return pyAMReX::component_range(a4, start_comp, num_comp);
+            }), py::keep_alive<1, 2>())
             //.def(py::init< T*, Dim3 const &, Dim3 const &, int >())
 
             /* init from a numpy or other buffer protocol array: non-owning view
@@ -321,6 +408,9 @@ namespace pyAMReX
             .def_property_readonly("__cuda_array_interface__", [](Array4<T> const & a4) {
                 auto d = pyAMReX::array_interface(a4);
 
+                // This cannot mark a const Array4 as read-only: PyTorch rejects such arrays.
+                d["data"] = py::make_tuple(std::intptr_t(a4.dataPtr()), false);
+
                 // data:
                 // Because the user of the interface may or may not be in the same context, the most common case is to use cuPointerGetAttribute with CU_POINTER_ATTRIBUTE_DEVICE_POINTER in the CUDA driver API (or the equivalent CUDA Runtime API) to retrieve a device pointer that is usable in the currently active context.
                 // TODO For zero-size arrays, use 0 here.
@@ -346,7 +436,10 @@ namespace pyAMReX
 
                 // allocate host memory copy: always C-contiguous, even if a4 has other strides
                 auto h_data = py::array_t<T_no_cv>(shape);
-                if (a4.size() == 0) { return h_data; }
+                if (h_data.size() == 0) { return h_data; }
+                if (a4.dataPtr() == nullptr)
+                    throw py::value_error("This Array4 has no memory to copy, e.g., because its fab is "
+                        "not allocated.");
 
                 // AMReX index order (i,j,k,n), strides in elements
                 std::array<Long, 4> const strides = {
@@ -365,12 +458,13 @@ namespace pyAMReX
                     loop[d] = 1;
                 }
 
+                auto const copy_to_host = pyAMReX::make_copy_to_host<T_no_cv>(a4.dataPtr());
                 T_no_cv * dst = h_data.mutable_data();
                 for (Long n = 0; n < loop[3]; ++n) {
                     for (Long k = 0; k < loop[2]; ++k) {
                         for (Long j = 0; j < loop[1]; ++j) {
                             T const * src = a4.dataPtr() + j*strides[1] + k*strides[2] + n*strides[3];
-                            Gpu::copyAsync(Gpu::deviceToHost, src, src + chunk, dst);
+                            copy_to_host(src, src + chunk, dst);
                             dst += chunk;
                         }
                     }
@@ -380,7 +474,8 @@ namespace pyAMReX
 
                 return h_data;
             }, py::return_value_policy::move,
-            "Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.")
+            "Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.\n\n"
+            "Raises if the Array4 has no memory, e.g., because its fab is not allocated.")
 
             //.def("__contains__", &Array4<T>::contains)  // syntax: "other in b"
             .def("contains", [](Array4<T> const& a4, int i, int j, int k) noexcept {
@@ -394,12 +489,15 @@ namespace pyAMReX
             }, py::arg("cell"))
 
             // getter
-            .def("__getitem__", [](Array4<T> & a4, IntVect const & v){ return a4(v); })
+            .def("__getitem__", [](Array4<T> & a4, IntVect const & v){
+                Dim3 const key = v.dim3();
+                return pyAMReX::checked_element(a4, key.x, key.y, key.z);
+            })
             .def("__getitem__", [](Array4<T> & a4, std::array<int, 4> const key){
-                return a4(key[0], key[1], key[2], key[3]);
+                return pyAMReX::checked_element(a4, key[0], key[1], key[2], key[3]);
             })
             .def("__getitem__", [](Array4<T> & a4, std::array<int, 3> const key){
-                return a4(key[0], key[1], key[2]);
+                return pyAMReX::checked_element(a4, key[0], key[1], key[2]);
             })
         ;
 
@@ -415,12 +513,15 @@ namespace pyAMReX
         if constexpr (is_not_const<T>())
         {
             py_array4
-                .def("__setitem__", [](Array4<T> & a4, IntVect const & v, T const value){ a4(v) = value; })
+                .def("__setitem__", [](Array4<T> & a4, IntVect const & v, T const value){
+                    Dim3 const key = v.dim3();
+                    pyAMReX::checked_element(a4, key.x, key.y, key.z) = value;
+                })
                 .def("__setitem__", [](Array4<T> & a4, std::array<int, 4> const key, T const value){
-                    a4(key[0], key[1], key[2], key[3]) = value;
+                    pyAMReX::checked_element(a4, key[0], key[1], key[2], key[3]) = value;
                 })
                 .def("__setitem__", [](Array4<T> & a4, std::array<int, 3> const key, T const value){
-                    a4(key[0], key[1], key[2]) = value;
+                    pyAMReX::checked_element(a4, key[0], key[1], key[2]) = value;
                 })
             ;
         }

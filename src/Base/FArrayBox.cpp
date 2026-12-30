@@ -30,8 +30,7 @@ void init_FArrayBox(py::module &m) {
         .def(py::init< Box const &, int, Arena* >())
         .def(py::init< Box const &, int, bool, bool, Arena* >())
         //.def(py::init< FArrayBox const &, MakeType, int, int >())
-        .def(py::init< Box const &, int, Real const* >())
-        .def(py::init< Box const &, int, Real* >())
+        // note: see BaseFab for why there is no constructor from a Real* or Real const*
         .def(py::init([](Array4<Real> const & a4) {
             return pyAMReX::make_fab<FArrayBox>(a4);
         }), py::keep_alive<1, 2>())

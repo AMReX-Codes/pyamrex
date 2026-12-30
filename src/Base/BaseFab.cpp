@@ -37,9 +37,9 @@ namespace
             //.def(py::init< >( Box const &, int, bool, bool, Arena* ))
             //.def(py::init< const BaseFab<T>&, MakeType, int, int >())
             // non-owning
-            .def(py::init< const Box&, int, T* >())
-            .def(py::init< const Box&, int, T const* >())
-
+            // note: we do not bind constructors from a T* or T const*. pybind11 converts a
+            //       Python number to a pointer to a temporary, which is dangling afterwards.
+            // note: as in C++, a fab from a const Array4 is a writeable view
             .def(py::init([](Array4<T> const & a4) {
                 return pyAMReX::make_fab<BaseFab<T>>(a4);
             }), py::keep_alive<1, 2>())
@@ -91,18 +91,27 @@ namespace
             )
 
             .def("to_host", [](BaseFab<T> const & bf) {
-                BaseFab<T> hbf(bf.box(), bf.nComp(), The_Pinned_Arena());
-                Array4<T> ha = hbf.array();
-                Gpu::copyAsync(Gpu::deviceToHost,
-                    bf.dataPtr(), bf.dataPtr() + bf.size(),
-                    ha.dataPtr());
-                Gpu::streamSynchronize();
+                bool const has_elements = bf.size() > 0;
+                if (has_elements && !bf.isAllocated())
+                    throw py::value_error("This fab has no memory to copy, because it is not allocated.");
+
+                BaseFab<T> hbf(bf.box(), bf.nComp(), /*alloc=*/has_elements, /*shared=*/false,
+                               The_Pinned_Arena());
+                if (has_elements) {
+                    auto const copy_to_host = pyAMReX::make_copy_to_host<T>(bf.dataPtr());
+                    copy_to_host(bf.dataPtr(), bf.dataPtr() + bf.size(), hbf.dataPtr());
+                    Gpu::streamSynchronize();
+                }
                 return hbf;
-            }, py::return_value_policy::move)
+            }, py::return_value_policy::move,
+            "Copy to a new fab in host memory.\n\n"
+            "Raises if this fab has elements, but is not allocated.")
 
             // CPU: __array_interface__ v3
             // https://numpy.org/doc/stable/reference/arrays.interface.html
-            .def_property_readonly("__array_interface__", [](BaseFab<T> const & bf) {
+            // non-const: bf.array() on a const BaseFab would produce an
+            // Array4<T const> and export a read-only array
+            .def_property_readonly("__array_interface__", [](BaseFab<T> & bf) {
                 return pyAMReX::array_interface(bf.array());
             })
 

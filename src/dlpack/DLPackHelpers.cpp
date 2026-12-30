@@ -621,8 +621,8 @@ namespace pyAMReX::dlpack
                 auto& mt = h->legacy;
                 mt.manager_ctx = h;
                 mt.deleter = &deleter_legacy;
-                // the legacy struct cannot communicate read_only; like
-                // __array_interface__, such exports are marked writable
+                // the legacy struct cannot communicate read_only: such
+                // exports are marked writable
                 mt.dl_tensor = tensor;
                 return py::capsule(&mt, "dltensor", &capsule_destructor_legacy);
             }
@@ -640,6 +640,13 @@ namespace pyAMReX::dlpack
         py::object const& dl_device,
         py::object const& copy)
     {
+        // consumers do not check this, e.g., NumPy creates an uninitialized array
+        if (info.data == nullptr && numel(info.shape) > 0) {
+            throw py::buffer_error(
+                "__dlpack__: this object has no memory, e.g., because it is not "
+                "allocated");
+        }
+
         bool const versioned = want_versioned_capsule(max_version);
         auto const requested_device = parse_dl_device(dl_device);
         auto const copy_request = parse_copy(copy);
