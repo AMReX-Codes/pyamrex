@@ -85,6 +85,17 @@ option(pyAMReX_IPO
     "Compile with interprocedural optimization (IPO) / link-time optimization (LTO)"
     ${_pyAMReX_IPO_DEFAULT}
 )
+# Python ABI of the bindings. Modules that share types (pyAMReX, WarpX, ImpactX) must
+# use the same choice.
+set(pyAMReX_PYTHON_ABI_VALUES STABLE VERSION)
+set(pyAMReX_PYTHON_ABI STABLE CACHE STRING
+    "Python ABI: STABLE (one build for Python 3.12 and newer) or VERSION (only for the Python version of the build)")
+set_property(CACHE pyAMReX_PYTHON_ABI PROPERTY STRINGS ${pyAMReX_PYTHON_ABI_VALUES})
+if(NOT pyAMReX_PYTHON_ABI IN_LIST pyAMReX_PYTHON_ABI_VALUES)
+    message(FATAL_ERROR "pyAMReX_PYTHON_ABI=${pyAMReX_PYTHON_ABI} is not allowed."
+            " Must be one of ${pyAMReX_PYTHON_ABI_VALUES}")
+endif()
+
 option(pyAMReX_INSTALL
     "Enable install targets for pyAMReX"
     ON
@@ -112,6 +123,18 @@ list(GET AMReX_SPACEDIM ${list_last} AMReX_SPACEDIM_LAST)
 
 # Python
 find_package(Python 3.12 COMPONENTS Interpreter Development.Module REQUIRED)
+set(_pyAMReX_NB_ARGS NB_STATIC)
+if(pyAMReX_PYTHON_ABI STREQUAL STABLE)
+    if(EMSCRIPTEN OR Python_SOABI MATCHES "[0-9]td?-")
+        message(STATUS "pyAMReX_PYTHON_ABI=STABLE is not available for WebAssembly and free-threaded Python: using VERSION")
+        set(pyAMReX_PYTHON_ABI VERSION)
+    else()
+        # note: repeat the version, because CMake otherwise rejects the
+        #       Python_FIND_VERSION_EXACT that setup.py sets
+        find_package(Python 3.12 COMPONENTS Interpreter Development.Module Development.SABIModule REQUIRED)
+        list(APPEND _pyAMReX_NB_ARGS STABLE_ABI)
+    endif()
+endif()
 
 # default installation directories: Python
 pyamrex_set_default_install_dirs_python()
@@ -129,7 +152,7 @@ foreach(D IN LISTS AMReX_SPACEDIM)
     #   NOMINSIZE: we instantiate AMReX kernels in our bindings, thus keep the
     #              optimization level of the build type instead of using -Os
     nanobind_add_module(pyAMReX_${D}d
-        NB_STATIC NB_SUPPRESS_WARNINGS NOMINSIZE
+        ${_pyAMReX_NB_ARGS} NB_SUPPRESS_WARNINGS NOMINSIZE
         src/pyAMReX.cpp
     )
     add_library(pyAMReX::pyAMReX_${D}d ALIAS pyAMReX_${D}d)
@@ -147,9 +170,11 @@ endforeach()
 # CI passes strict warning flags through CXXFLAGS, which also reaches compiled
 # third-party dependencies. Keep nanobind diagnostics visible without treating
 # warnings in its runtime implementation as pyAMReX build failures.
-if(TARGET nanobind-static AND NOT MSVC)
-    target_compile_options(nanobind-static PRIVATE -Wno-error)
-endif()
+foreach(NB_LIB IN ITEMS nanobind-static nanobind-static-abi3)
+    if(TARGET ${NB_LIB} AND NOT MSVC)
+        target_compile_options(${NB_LIB} PRIVATE -Wno-error)
+    endif()
+endforeach()
 
 # add sources
 add_subdirectory(src)
@@ -201,6 +226,7 @@ foreach(D IN LISTS AMReX_SPACEDIM)
     if(EMSCRIPTEN)
         set_target_properties(pyAMReX_${D}d PROPERTIES PREFIX "")
     endif()
+    pyamrex_remove_other_abi_module(pyAMReX_${D}d amrex_${D}d_pybind)
 
     # C++ properties: at least a C++20 capable compiler is needed
     # AMReX helper function: propagate CUDA specific target & source properties
@@ -308,7 +334,7 @@ set(pyAMReX_CUSTOM_TARGET_PREFIX "${_pyAMReX_CUSTOM_TARGET_PREFIX_DEFAULT}"
 add_custom_target(${pyAMReX_CUSTOM_TARGET_PREFIX}pip_wheel
     ${CMAKE_COMMAND} -E rm -f -r amrex-whl
     COMMAND
-        ${CMAKE_COMMAND} -E env PYAMREX_LIBDIR=${CMAKE_PYTHON_OUTPUT_DIRECTORY}/amrex/
+        ${CMAKE_COMMAND} -E env PYAMREX_LIBDIR=${CMAKE_PYTHON_OUTPUT_DIRECTORY}/amrex/ PYAMREX_PYTHON_ABI=${pyAMReX_PYTHON_ABI}
             ${Python_EXECUTABLE} -m pip ${PY_PIP_OPTIONS} wheel --no-build-isolation --no-deps --wheel-dir=amrex-whl "${pyAMReX_SOURCE_DIR}"
     COMMAND_EXPAND_LISTS VERBATIM
     WORKING_DIRECTORY

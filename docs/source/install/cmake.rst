@@ -112,6 +112,7 @@ CMake Option                  Default & Values                               Des
 ``pyAMReX_CCACHE``            **ON**/OFF                                     Search and use CCache to speed up rebuilds.
 ``pyAMReX_CODES``             ``"SoA;tests;FHDeX;ImpactX;WarpX"``            Fine-tune the pre-compiled particle containers for downstream codes
 ``pyAMReX_IPO``               **ON**/OFF                                     Compile with interprocedural/link optimization (IPO/LTO)
+``pyAMReX_PYTHON_ABI``        **STABLE**/VERSION                             One build for Python 3.12+ or only for this Python version
 ``pyAMReX_amrex_src``         *None*                                         Path to AMReX source directory (preferred if set)
 ``pyAMReX_amrex_repo``        ``https://github.com/AMReX-Codes/amrex.git``   Repository URI to pull and build AMReX from
 ``pyAMReX_amrex_branch``      *we set and maintain a compatible commit*      Repository branch for ``pyAMReX_amrex_repo``

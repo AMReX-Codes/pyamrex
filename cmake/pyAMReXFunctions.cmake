@@ -283,6 +283,22 @@ function(configure_mpiexec num_ranks)
 endfunction()
 
 
+# Remove a Python module that an earlier build with the other Python ABI left in the output
+# directory. Python would load the outdated file, because it prefers modules that are built
+# for exactly its version, or it would become part of a wheel.
+#
+function(pyamrex_remove_other_abi_module target module_name)
+    get_target_property(MODULE_DIR ${target} LIBRARY_OUTPUT_DIRECTORY)
+    get_target_property(MODULE_SUFFIX ${target} SUFFIX)
+    # set by nanobind: file name endings for one Python version and for the stable ABI
+    foreach(OTHER_SUFFIX IN ITEMS "${NB_SUFFIX}" "${NB_SUFFIX_S}")
+        if(OTHER_SUFFIX AND NOT OTHER_SUFFIX STREQUAL MODULE_SUFFIX)
+            file(REMOVE "${MODULE_DIR}/${module_name}${OTHER_SUFFIX}")
+        endif()
+    endforeach()
+endfunction()
+
+
 # Prints a summary of pyAMReX options at the end of the CMake configuration
 #
 function(pyAMReX_print_summary)
@@ -304,5 +320,6 @@ function(pyAMReX_print_summary)
     message("  Build type: ${CMAKE_BUILD_TYPE}")
     message("  Build options:")
     message("    Particle containers for: ${pyAMReX_CODES}")
+    message("    Python ABI: ${pyAMReX_PYTHON_ABI}")
     message("")
 endfunction()

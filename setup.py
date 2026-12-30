@@ -59,7 +59,7 @@ class CopyPreBuild(build):
 
 class CMakeExtension(Extension):
     def __init__(self, name, sourcedir=""):
-        Extension.__init__(self, name, sources=[])
+        Extension.__init__(self, name, sources=[], py_limited_api=bool(PY_LIMITED_API))
         self.sourcedir = os.path.abspath(sourcedir)
 
 
@@ -130,6 +130,7 @@ class CMakeBuild(build_ext):
             "-DAMReX_EB:BOOL=" + AMReX_EB,
             "-DpyAMReX_CCACHE=" + PYAMREX_CCACHE,
             "-DpyAMReX_IPO=" + PYAMREX_IPO,
+            "-DpyAMReX_PYTHON_ABI=" + PYAMREX_PYTHON_ABI,
             ## dependency control (developers & package managers)
             "-DpyAMReX_amrex_internal=" + AMReX_internal,
             "-DpyAMReX_nanobind_internal=" + nanobind_internal,
@@ -213,6 +214,16 @@ PYAMREX_libdir = os.environ.get("PYAMREX_LIBDIR")
 
 PYAMREX_CCACHE = os.environ.get("PYAMREX_CCACHE", "ON")
 PYAMREX_IPO = os.environ.get("PYAMREX_IPO", "ON")
+
+# Python ABI of the extension modules (see CMake option pyAMReX_PYTHON_ABI)
+#   STABLE:  one wheel for Python 3.12 and newer
+#   VERSION: only for the Python version of the build
+PYAMREX_PYTHON_ABI = os.environ.get("PYAMREX_PYTHON_ABI", "STABLE").upper()
+#   STABLE is not available for free-threaded Python and WebAssembly (Pyodide)
+is_wasm = sysconfig.get_platform().startswith("emscripten")
+if is_wasm or sysconfig.get_config_var("Py_GIL_DISABLED"):
+    PYAMREX_PYTHON_ABI = "VERSION"
+PY_LIMITED_API = "cp312" if PYAMREX_PYTHON_ABI == "STABLE" else False
 
 # ... build AMReX libraries with CMake
 #   note: changed default for SHARED, SPACEDIM, MPI, TESTING and EXAMPLES
@@ -300,6 +311,7 @@ setup(
     # CMake: self-built as extension module
     ext_modules=cxx_modules,
     cmdclass=cmdclass,
+    options={"bdist_wheel": {"py_limited_api": PY_LIMITED_API}},
     zip_safe=False,
     python_requires=">=3.12",
     tests_require=["pytest"],

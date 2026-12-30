@@ -23,6 +23,23 @@ extension against the matching dimensional ``AMReX::amrex_*d`` target found
 through the installed pyAMReX package. The executable contract is the project
 in ``tests/downstream_nanobind``.
 
+Python ABI
+----------
+
+By default, pyAMReX uses the stable Python ABI: one build works with Python 3.12
+and all newer versions (``pyAMReX_PYTHON_ABI=STABLE``). It is not available for
+free-threaded Python and WebAssembly, where pyAMReX is built for exactly one Python
+version (``pyAMReX_PYTHON_ABI=VERSION``).
+
+nanobind does not share types between modules of these two kinds. Extensions need to
+use the same one as pyAMReX: ``find_package(pyAMReX)`` sets the CMake variable
+``pyAMReX_PYTHON_ABI``. If it is ``STABLE``, find the Python component
+``Development.SABIModule`` and pass ``STABLE_ABI`` to ``nanobind_add_module``.
+
+Import pyAMReX first in your ``NB_MODULE`` and check that nanobind knows its types, as in
+``tests/downstream_nanobind/module.cpp``. Otherwise, nanobind can abort Python for
+incompatible builds, instead of raising an ``ImportError``.
+
 pybind11 interoperability
 -------------------------
 
