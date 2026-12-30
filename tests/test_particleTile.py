@@ -225,3 +225,48 @@ def test_ptile_aos():
     cpus = amr.unpack_cpus(idcpu)
     assert np.array_equal(ids, np.array([1, 1, 1, 1, 1]))
     assert np.array_equal(cpus, np.array([100, 100, 100, 100, 100]))
+
+
+def test_ptile_pack_strides():
+    """Only writes to the elements that the target shows, however they are stored"""
+    ids = np.array([1, 2, 3], dtype=np.int64)
+    cpus = np.array([4, 5, 6], dtype=np.int32)
+
+    # a field of a record, e.g., in ArrayOfStructs.to_numpy()
+    aos = np.zeros(3, dtype=[("x", "f8"), ("idcpu", "u8"), ("idata_0", "i4", 2)])
+    aos["x"] = 20.0
+    aos["idata_0"] = 7
+    idcpu = aos["idcpu"]
+    amr.pack_ids(idcpu, ids)
+    amr.pack_cpus(idcpu, cpus)
+    np.testing.assert_array_equal(amr.unpack_ids(idcpu), ids)
+    np.testing.assert_array_equal(amr.unpack_cpus(idcpu), cpus)
+    assert np.all(aos["x"] == 20.0)
+    assert np.all(aos["idata_0"] == 7)
+
+    # strided and reversed
+    for view in (np.s_[::2], np.s_[4::-2]):
+        data = np.zeros(6, dtype=np.uint64)
+        amr.pack_ids(data[view], ids)
+        amr.pack_cpus(data[view], cpus)
+        np.testing.assert_array_equal(amr.unpack_ids(data[view]), ids)
+        np.testing.assert_array_equal(amr.unpack_cpus(data[view]), cpus)
+        assert np.all(data[1::2] == 0)
+
+    # strided ids and cpus
+    idcpu = np.zeros(3, dtype=np.uint64)
+    amr.pack_ids(idcpu, np.repeat(ids, 2)[::2])
+    amr.pack_cpus(idcpu, cpus[::-1])
+    np.testing.assert_array_equal(amr.unpack_ids(idcpu), ids)
+    np.testing.assert_array_equal(amr.unpack_cpus(idcpu), cpus[::-1])
+
+
+def test_ptile_pack_readonly():
+    """Raises instead of writing to memory that must not change"""
+    idcpu = np.zeros(3, dtype=np.uint64)
+    idcpu.flags.writeable = False
+    with pytest.raises(ValueError, match="not writeable"):
+        amr.pack_ids(idcpu, np.ones(3, dtype=np.int64))
+    with pytest.raises(ValueError, match="not writeable"):
+        amr.pack_cpus(idcpu, np.ones(3, dtype=np.int32))
+    assert np.all(idcpu == 0)

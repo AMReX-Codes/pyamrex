@@ -6,7 +6,21 @@ Authors: Axel Huebl
 License: BSD-3-Clause-LBNL
 """
 
-from .dlpack_helpers import dlpack_to_cupy, dlpack_to_dpnp, reorder, xp_module_name
+from .dlpack_helpers import dlpack_to_cupy, dlpack_to_dpnp, xp_module_name
+
+
+def _reorder(data, order):
+    """Apply the order argument to an array view that is indexed as row, column.
+
+    ``order="F"`` returns the view unchanged, ``order="C"`` returns the
+    transposed view, indexing as column, row.
+    """
+    if order == "F":
+        return data
+    elif order == "C":
+        return data.transpose((1, 0))
+    else:
+        raise ValueError("The order argument must be F or C.")
 
 
 def smallmatrix_to_numpy(self, copy=False, order="F"):
@@ -14,11 +28,11 @@ def smallmatrix_to_numpy(self, copy=False, order="F"):
     Provide a NumPy view into an SmallMatrix.
 
     Note on the order of indices:
-    By default, this is as in AMReX in Fortran contiguous order, indexing as
-    x,y,z. This has performance implications for use in external libraries such
-    as cupy.
-    The order="C" option will index as z,y,x and perform better with cupy.
-    https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+    By default, this keeps the indices of the matrix, [row, column], but starts
+    counting at zero.
+    The order="C" option returns the transposed matrix, indexing as
+    [column, row]. For the matrices in AMReX's default storage order, this is
+    contiguous in C order.
 
     Parameters
     ----------
@@ -27,7 +41,7 @@ def smallmatrix_to_numpy(self, copy=False, order="F"):
     copy : bool, optional
         Copy the data if true, otherwise create a view (default).
     order : string, optional
-        F order (default) or C. C is faster with external libraries.
+        F (default) indexes as [row, column], C as [column, row] (transposed).
 
     Returns
     -------
@@ -39,8 +53,7 @@ def smallmatrix_to_numpy(self, copy=False, order="F"):
     # SmallMatrix data is always host-side
     data = np.array(self, copy=copy)
 
-    # TODO: Check self.order == "F" ?
-    return reorder(data, order)
+    return _reorder(data, order)
 
 
 def smallmatrix_to_cupy(self, copy=False, order="F"):
@@ -48,11 +61,11 @@ def smallmatrix_to_cupy(self, copy=False, order="F"):
     Provide a CuPy view into an SmallMatrix.
 
     Note on the order of indices:
-    By default, this is as in AMReX in Fortran contiguous order, indexing as
-    x,y,z. This has performance implications for use in external libraries such
-    as cupy.
-    The order="C" option will index as z,y,x and perform better with cupy.
-    https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+    By default, this keeps the indices of the matrix, [row, column], but starts
+    counting at zero.
+    The order="C" option returns the transposed matrix, indexing as
+    [column, row]. For the matrices in AMReX's default storage order, this is
+    contiguous in C order.
 
     Parameters
     ----------
@@ -61,7 +74,7 @@ def smallmatrix_to_cupy(self, copy=False, order="F"):
     copy : bool, optional
         Copy the data if true, otherwise create a view (default).
     order : string, optional
-        F order (default) or C. C is faster with external libraries.
+        F (default) indexes as [row, column], C as [column, row] (transposed).
 
     Returns
     -------
@@ -75,8 +88,7 @@ def smallmatrix_to_cupy(self, copy=False, order="F"):
     """
     # SmallMatrix data is always host-side: importing into CuPy copies
     # to the device, independent of the copy argument
-    # TODO: Check self.order == "F" ?
-    return reorder(dlpack_to_cupy(self, copy), order)
+    return _reorder(dlpack_to_cupy(self, copy), order)
 
 
 def smallmatrix_to_dpnp(self, copy=False, order="F"):
@@ -93,7 +105,7 @@ def smallmatrix_to_dpnp(self, copy=False, order="F"):
     copy : bool, optional
         Copy the data if true, otherwise create a view (default).
     order : string, optional
-        F order (default) or C. C is faster with external libraries.
+        F (default) indexes as [row, column], C as [column, row] (transposed).
 
     Returns
     -------
@@ -105,8 +117,7 @@ def smallmatrix_to_dpnp(self, copy=False, order="F"):
     ImportError
         Raises an exception if dpnp is not installed
     """
-    # TODO: Check self.order == "F" ?
-    return reorder(dlpack_to_dpnp(self, copy), order)
+    return _reorder(dlpack_to_dpnp(self, copy), order)
 
 
 def smallmatrix_to_xp(self, copy=False, order="F"):
@@ -117,11 +128,11 @@ def smallmatrix_to_xp(self, copy=False, order="F"):
     https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
     Note on the order of indices:
-    By default, this is as in AMReX in Fortran contiguous order, indexing as
-    x,y,z. This has performance implications for use in external libraries such
-    as cupy.
-    The order="C" option will index as z,y,x and perform better with cupy.
-    https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+    By default, this keeps the indices of the matrix, [row, column], but starts
+    counting at zero.
+    The order="C" option returns the transposed matrix, indexing as
+    [column, row]. For the matrices in AMReX's default storage order, this is
+    contiguous in C order.
 
     Parameters
     ----------
@@ -130,7 +141,7 @@ def smallmatrix_to_xp(self, copy=False, order="F"):
     copy : bool, optional
         Copy the data if true, otherwise create a view (default).
     order : string, optional
-        F order (default) or C. C is faster with external libraries.
+        F (default) indexes as [row, column], C as [column, row] (transposed).
 
     Returns
     -------

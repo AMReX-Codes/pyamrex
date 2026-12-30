@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 
 import ctypes
+import gc
+import platform
+import sys
+import weakref
 
 import numpy as np
 import pytest
@@ -87,6 +91,399 @@ def test_array4():
     v_carr2np = np.from_dlpack(c_arr)
     x[1, 1, 1] = 44
     assert v_carr2np[0, 1, 1, 1] == 44
+
+
+@pytest.mark.parametrize(
+    "name, char",
+    [
+        ("short", "h"),
+        ("int", "i"),
+        ("long", "l"),
+        ("longlong", "q"),
+        ("ushort", "H"),
+        ("uint", "I"),
+        ("ulong", "L"),
+        ("ulonglong", "Q"),
+        ("float", "f"),
+        ("double", "d"),
+        ("longdouble", "g"),
+        ("cfloat", "F"),
+        ("cdouble", "D"),
+    ],
+)
+def test_array4_numpy_types(name, char):
+    """Non-owning views from and to NumPy, on any C data model"""
+    dtype = np.dtype(char)
+    # integers: the C type and NumPy's alias of equal kind and size, e.g., np.int64
+    for src_dtype in (dtype, np.dtype(dtype.str)) if dtype.kind in "iu" else (dtype,):
+        src = np.ones((2, 3, 4), dtype=src_dtype)
+        dst = np.array(getattr(amr, f"Array4_{name}")(src), copy=False)
+        assert np.shares_memory(src, dst)
+        assert dst.dtype.str == src.dtype.str
+        assert dst.dtype.type is np.dtype(dst.dtype.str).type
+
+
+def test_array4_view_sources():
+    """Non-owning views of memory that the source describes itself"""
+
+    class Interface:
+        def __init__(self, x):
+            self.x = x
+            self.__array_interface__ = x.__array_interface__
+
+    class StoredArray:
+        def __init__(self, x):
+            self.x = x
+
+        def __array__(self, dtype=None, copy=None):
+            return self.x
+
+    class ViewOfStoredArray(StoredArray):
+        def __array__(self, dtype=None, copy=None):
+            return self.x[:]
+
+    class Subclass(np.ndarray):
+        pass
+
+    x = np.arange(24.0).reshape(2, 3, 4).copy()
+    assert x.flags.owndata
+    for src in (
+        x,
+        x[:, ::2, :],
+        x[:, ::-1, :],
+        x[:, :, ::4],  # one element: its stride does not matter
+        x.view(Subclass),
+        memoryview(x),
+        Interface(x),
+        StoredArray(x),
+        ViewOfStoredArray(x),
+    ):
+        a4 = amr.Array4_double(src)
+        dst = np.array(a4, copy=False)
+        assert np.shares_memory(x, dst)
+        np.testing.assert_array_equal(dst[0], np.asarray(src))
+        assert a4[0, 0, 0] == np.asarray(src)[0, 0, 0]
+
+
+@pytest.mark.skipif(
+    platform.python_implementation() != "CPython",
+    reason="Checks when memory is freed",
+)
+def test_array4_keeps_source_memory_alive():
+    """The source might not hold the memory that it exposes"""
+
+    class Source:
+        def memory(self):
+            m = np.full((2, 3, 4), 3.0)
+            self.ref = weakref.ref(m)
+            return m
+
+    class Interface(Source):
+        @property
+        def __array_interface__(self):
+            return {
+                "data": memoryview(self.memory()),
+                "shape": (2, 3, 4),
+                "typestr": np.dtype("d").str,
+                "version": 3,
+            }
+
+    class ArrayMethod(Source):
+        def __array__(self, dtype=None, copy=None):
+            return self.memory()[:]
+
+    class Buffer(Source):  # Python 3.12+
+        def __buffer__(self, flags):
+            return memoryview(self.memory())
+
+    class BrokenBuffer(ArrayMethod):  # Python 3.12+
+        def __buffer__(self, flags):
+            raise BufferError
+
+    sources = [Interface(), ArrayMethod()]
+    if sys.version_info >= (3, 12):
+        sources += [Buffer(), BrokenBuffer()]
+    for src in sources:
+        a4 = amr.Array4_double(src)
+        gc.collect()
+        assert src.ref() is not None
+        assert a4[0, 0, 0] == 3.0
+        del a4
+        gc.collect()
+        assert src.ref() is None
+
+
+@pytest.mark.skipif(
+    platform.python_implementation() != "CPython",
+    reason="Checks when memory is freed",
+)
+def test_array4_keeps_source_alive():
+    """The source might own memory that its array does not reference"""
+
+    class Source:
+        def __init__(self):
+            self.memory = (ctypes.c_double * 24)(*[3.0] * 24)
+
+        def __array__(self, dtype=None, copy=None):
+            address = ctypes.addressof(self.memory)
+            view = (ctypes.c_double * 24).from_address(address)
+            return np.frombuffer(view, "d").reshape(2, 3, 4)
+
+    src = Source()
+    ref = weakref.ref(src)
+    a4 = amr.Array4_double(src)
+    del src
+    gc.collect()
+    assert ref() is not None
+    assert a4[0, 0, 0] == 3.0
+    del a4
+    gc.collect()
+    assert ref() is None
+
+
+def test_array4_raises_source_errors():
+    """An error from the source is not replaced by our own"""
+
+    class Raises:
+        def __array__(self, dtype=None, copy=None):
+            raise RuntimeError("no implicit conversion")
+
+    with pytest.raises(RuntimeError, match="no implicit conversion"):
+        amr.Array4_double(Raises())
+
+
+@pytest.mark.skipif(
+    platform.python_implementation() != "CPython",
+    reason="Relies on reference counts",
+)
+def test_array4_rejects_temporaries():
+    """Writes to a view of a converted copy would not reach the source"""
+
+    class Copy:
+        def __array__(self, dtype=None, copy=None):
+            return np.ones((2, 3, 4), dtype=dtype)
+
+    swapped = np.dtype("d").newbyteorder("S")
+    for src in (
+        np.ones((2, 3, 4), dtype=np.float32),
+        np.ones((2, 3, 4), dtype=np.int64),
+        np.ones((2, 3, 4), dtype=swapped),
+        np.frombuffer(bytearray(193), "d", offset=1).reshape(2, 3, 4),  # misaligned
+        memoryview(np.ones((2, 3, 4), dtype=np.float32)),
+        [[[1.0]]],
+        Copy(),
+    ):
+        with pytest.raises(TypeError, match="non-owning view"):
+            amr.Array4_double(src)
+
+
+def test_array4_ignores_unused_strides():
+    """The stride of an axis with a single element does not matter"""
+    # planes or rows are padded by a number of bytes that is not a whole element
+    for strides, view in (
+        ((100, 32, 8), np.s_[:1, :, :3]),
+        ((400, 100, 8), np.s_[:, :1, :3]),
+        ((400, 100, 8), np.s_[1:, 2:3, :3]),
+    ):
+        padded = np.ndarray((3, 4, 4), "f8", bytearray(1600), strides=strides)
+        src = padded[view]
+        assert any(s % 8 != 0 for s in src.strides)
+        src[...] = np.arange(src.size).reshape(src.shape)
+
+        a4 = amr.Array4_double(src)
+        dst = np.array(a4, copy=False)
+        assert np.shares_memory(src, dst)
+        np.testing.assert_array_equal(dst[0], src)
+        for k, j, i in np.ndindex(src.shape):
+            assert a4[i, j, k] == src[k, j, i]
+
+
+def test_array4_rejects_readonly():
+    """Writes must not reach memory that must not change"""
+
+    class Interface:
+        def __init__(self, x):
+            self.x = x
+            self.__array_interface__ = x.__array_interface__
+
+    x = np.arange(24.0).reshape(2, 3, 4)
+    readonly = x.view()
+    readonly.flags.writeable = False
+    for src in (
+        readonly,
+        memoryview(readonly),
+        Interface(readonly),
+        np.frombuffer(bytes(192), "d").reshape(2, 3, 4),
+        np.broadcast_to(np.arange(4.0), (2, 3, 4)),
+    ):
+        with pytest.raises(ValueError, match="Array4_double_const.*order='C'"):
+            amr.Array4_double(src)
+
+        # the suggested copy works for any memory layout of the source
+        assert amr.Array4_double(np.array(src, order="C")).size == 24
+
+        # read-only views
+        a4 = amr.Array4_double_const(src)
+        for k, j, i in np.ndindex(2, 3, 4):
+            assert a4[i, j, k] == np.asarray(src)[k, j, i]
+
+    # writeable sources work for both
+    assert amr.Array4_double_const(x)[1, 2, 1] == amr.Array4_double(x)[1, 2, 1] == 21
+
+
+def test_array4_rejects_ndim():
+    """Raises for anything but 3D, independent of amrex.throw_exception"""
+    for shape in ((), (4,), (3, 4), (1, 2, 3, 4), (3, 0)):
+        with pytest.raises(ValueError, match=f"{len(shape)}D"):
+            amr.Array4_double(np.ones(shape))
+
+    # an Array4 is 4D
+    a4 = amr.Array4_double(np.ones((2, 3, 4)))
+    with pytest.raises(ValueError, match="4D"):
+        amr.Array4_double_const(a4)
+
+
+def test_array4_zero_size():
+    """An empty Array4 does not show elements that do not exist"""
+    for shape in ((0, 3, 4), (2, 0, 4), (2, 3, 0), (0, 0, 0)):
+        for order in ("C", "F"):
+            a4 = amr.Array4_double(np.ones(shape, order=order))
+            assert a4.size == 0
+            assert np.array(a4, copy=False).shape == (1, *shape)
+            assert np.from_dlpack(a4).shape == (1, *shape)
+            assert a4.to_numpy(copy=True, order="C").shape == (1, *shape)
+
+    # slices
+    x = np.ones((2, 3, 8))
+    for src in (x[:0], x[:, :0, ::2], x[::-1, :, 8:]):
+        a4 = amr.Array4_double(src)
+        assert np.array(a4, copy=False).shape == (1, *src.shape)
+
+    # no memory
+    a4 = amr.Array4_double()
+    assert a4.size == 0
+    assert a4.__array_interface__["shape"] == (0, 0, 0, 0)
+    assert a4.to_numpy(copy=True).size == 0
+
+
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="Requires 64-bit addressing")
+def test_array4_rejects_large_extents():
+    """AMReX indices are int. Not accessed: this memory does not exist"""
+    int_max = np.iinfo(np.intc).max
+    x = np.ones((1, 1, 1))
+    for axis in range(3):
+        shape = [1, 1, 1]
+        for extent in (int_max + 1, 2 * (int_max + 1) + 4):
+            shape[axis] = extent
+            src = np.lib.stride_tricks.as_strided(x, shape=shape, strides=(8, 8, 8))
+            with pytest.raises(ValueError, match=str(int_max)):
+                amr.Array4_double(src)
+
+        shape[axis] = int_max
+        src = np.lib.stride_tricks.as_strided(x, shape=shape, strides=(8, 8, 8))
+        assert amr.Array4_double(src).size == int_max
+
+
+def test_array4_to_host_strides():
+    """Copies the elements that the Array4 shows, however they are stored"""
+    x = np.arange(6.0 * 6.0 * 8.0).reshape(6, 6, 8)
+    for src in (
+        x,
+        x[:, ::2, :],
+        x[:, ::-1, :],
+        x[::-1],
+        x[::2, 1:4, 2:5],
+        x[:, :, 3:4],
+        x[2:3, :, :5],
+        x[:, 1:2, :],
+    ):
+        a4 = amr.Array4_double(src)
+        # C-contiguous, z,y,x
+        for dst in (a4.to_host(), a4.to_numpy(copy=True, order="C")):
+            np.testing.assert_array_equal(dst[0], src)
+            assert dst.flags.c_contiguous and dst.flags.owndata
+            assert not np.shares_memory(dst, x)
+        # F-contiguous, x,y,z
+        dst = a4.to_numpy(copy=True)
+        np.testing.assert_array_equal(dst[..., 0], src.T)
+        assert dst.flags.f_contiguous
+
+    # a range of components
+    mem = amr.BaseFab_Real(amr.Box((0, 0, 0), (3, 2, 1)), 3, amr.The_Pinned_Arena())
+    view = np.array(mem, copy=False)
+    view[...] = np.arange(view.size).reshape(view.shape)
+    a4 = mem.array()
+    np.testing.assert_array_equal(a4.to_host(), view)
+    np.testing.assert_array_equal(type(a4)(a4, 1, 2).to_host(), view[1:])
+
+
+def test_array4_type_hint():
+    """Signatures and stubs name the element type of a source"""
+    assert "ArrayLike, numpy.float64]" in amr.Array4_double.__init__.__doc__
+    assert "ArrayLike, numpy.float32]" in amr.Array4_float_const.__init__.__doc__
+
+
+def test_array4_rejects_strides():
+    """The fastest varying index of an Array4 has unit stride"""
+    for src in (
+        np.ones((2, 3, 4), order="F"),
+        np.ones((2, 3, 8))[:, :, ::2],
+        np.zeros((2, 3, 4), dtype=[("a", "d"), ("b", "d")])["a"],
+    ):
+        with pytest.raises(ValueError, match="non-owning view"):
+            amr.Array4_double(src)
+
+    # misaligned or a wrong stride, depending on the alignment of double
+    packed = np.zeros((2, 3, 4), dtype=[("a", "f8"), ("b", "f4")])["a"]
+    with pytest.raises((TypeError, ValueError), match="non-owning view"):
+        amr.Array4_double(packed)
+
+
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="Requires 64-bit addressing")
+def test_array4_large_strides():
+    """Strides and offsets beyond 32 bit, not accessed: this memory does not exist"""
+
+    def is_viewed(shape, strides, Array4=amr.Array4_double, dtype="d"):
+        x = np.lib.stride_tricks.as_strided(
+            np.ones((1, 1, 1), dtype), shape=shape, strides=strides
+        )
+        try:
+            a4 = Array4(x)
+        except ValueError as e:
+            assert "AMReX_ARRAY4_64BIT_INDEX" in str(e)
+            return False
+        # an Array4 must not silently use other strides
+        for extent, expected, actual in zip(
+            shape, strides, a4.__array_interface__["strides"][1:]
+        ):
+            assert extent == 1 or actual == expected
+        return True
+
+    # less than 2**31 elements in reach
+    limit = np.iinfo(np.intc).max * 8
+    assert is_viewed((2, 3, 4), (2**32, 32, 8))
+    assert is_viewed((2, 1, 1), (limit - 8, 8, 8))
+    assert is_viewed((2, 1, 1), (8 - limit, 8, 8))
+    assert is_viewed((2, 2, 1), (limit - 8, 8 - limit, 8))
+
+    # AMReX uses 32-bit indices in GPU builds, unless AMReX_ARRAY4_64BIT_INDEX is ON
+    results = [
+        # one stride
+        is_viewed((2, 1, 1), (limit, 8, 8)),
+        is_viewed((2, 1, 1), (-limit, 8, 8)),
+        is_viewed((1, 2, 1), (8, limit, 8)),
+        is_viewed((2, 3, 4), (2**32, 8, 2), amr.Array4_short, "h"),
+        is_viewed((2, 3, 4), (24, 2**33, 2), amr.Array4_short, "h"),
+        is_viewed((2, 3, 4), (2**62, 32, 8)),
+        # contiguous
+        is_viewed((2, 50000, 50000), (50000 * 50000 * 8, 50000 * 8, 8)),
+        is_viewed((1, 50000, 50000), (50000 * 50000 * 8, 50000 * 8, 8)),
+        # only the offset of the last element
+        is_viewed((3, 3, 4), (2**33, 32, 8)),
+        is_viewed((2, 2, 4), (2**33, 2**33, 8)),
+        is_viewed((2, 1, 2), (limit - 8, 8, 8)),
+    ]
+    assert all(results) or (amr.Config.have_gpu and not any(results))
 
 
 def test_array4_dlpack_capsules():

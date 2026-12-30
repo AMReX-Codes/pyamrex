@@ -14,48 +14,43 @@ namespace
 {
     using namespace amrex;
 
-    py::object pack_ids (py::array_t<uint64_t> idcpus,
-                         py::array_t<amrex::Long> ids)
+    /** Pack one value per particle into idcpus, e.g., its id
+     *
+     * This writes to the elements of idcpus with respect to its strides, which can
+     * be a field in an array of structs. NumPy makes a contiguous copy of the values
+     * if needed.
+     */
+    template <typename T, typename F>
+    void pack_values (py::array_t<uint64_t> & idcpus,
+                      py::array_t<T, py::array::c_style | py::array::forcecast> const & values,
+                      F const & pack)
     {
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
         }
-
-        auto buf = idcpus.request();
-        auto buf2 = ids.request();
-        if (buf.size != buf2.size) {
+        if (idcpus.size() != values.size()) {
             throw std::runtime_error("sizes do not match!");
         }
 
-        int N = idcpus.shape()[0];
-        for (int i = 0; i < N; i++) {
-            uint64_t* idcpus_ptr = (uint64_t*) buf.ptr;
-            amrex::Long* ids_ptr = (amrex::Long*) buf2.ptr;
-            particle_impl::pack_id(idcpus_ptr[i], ids_ptr[i]);
+        auto idcpus_view = idcpus.mutable_unchecked<1>();  // raises if read-only
+        T const * const values_ptr = values.data();
+        for (py::ssize_t i = 0; i < idcpus_view.shape(0); ++i) {
+            pack(idcpus_view(i), values_ptr[i]);
         }
-        return py::cast<py::none>(Py_None);
     }
 
-    py::object pack_cpus (py::array_t<uint64_t> idcpus,
-                          py::array_t<int> cpus)
+    void pack_ids (py::array_t<uint64_t> idcpus,
+                   py::array_t<amrex::Long, py::array::c_style | py::array::forcecast> ids)
     {
-        if (idcpus.ndim() != 1) {
-            throw std::runtime_error("Input should be 1-D NumPy array");
-        }
+        pack_values(idcpus, ids,
+            [](uint64_t & idcpu, amrex::Long id) { particle_impl::pack_id(idcpu, id); });
+    }
 
-        auto buf = idcpus.request();
-        auto buf2 = cpus.request();
-        if (buf.size != buf2.size) {
-            throw std::runtime_error("sizes do not match!");
-        }
-
-        int N = idcpus.shape()[0];
-        for (int i = 0; i < N; i++) {
-            uint64_t* idcpus_ptr = (uint64_t*) buf.ptr;
-            int* cpus_ptr = (int*) buf2.ptr;
-            particle_impl::pack_cpu(idcpus_ptr[i], cpus_ptr[i]);
-        }
-        return py::cast<py::none>(Py_None);
+    void pack_cpus (py::array_t<uint64_t> idcpus,
+                    py::array_t<int, py::array::c_style | py::array::forcecast> cpus)
+    {
+        pack_values(idcpus, cpus,
+            [](uint64_t & idcpu, int cpu) { particle_impl::pack_cpu(idcpu, cpu); });
     }
 
     Long unpack_id (uint64_t idcpu) {
