@@ -67,6 +67,28 @@ def test_smallmatrix_strided_source_not_square():
     np.testing.assert_array_equal(actual.to_numpy(), expected.to_numpy())
 
 
+def test_smallmatrix_numpy_round_trip():
+    """The constructor reads the index order of to_numpy(order="C")"""
+    SM = amr.SmallMatrix_6x6_F_SI1_double
+    m = SM(np.arange(36.0).reshape(6, 6))
+    assert m[1, 2] != m[2, 1]
+
+    same = SM(m.to_numpy(order="C"))
+    also_same = SM(m.to_numpy().T)
+    transposed = SM(m.to_numpy())
+    for i in range(1, 7):
+        for j in range(1, 7):
+            assert same[i, j] == also_same[i, j] == m[i, j]
+            assert transposed[i, j] == m[j, i]
+
+    # not square
+    m = amr.SmallMatrix_3x6_F_SI1_double(np.arange(18.0).reshape(6, 3))
+    same = amr.SmallMatrix_3x6_F_SI1_double(m.to_numpy(order="C"))
+    for i in range(1, 4):
+        for j in range(1, 7):
+            assert same[i, j] == m[i, j] == (j - 1) * 3 + (i - 1)
+
+
 def test_smallvector_strided_source():
     """Copies the elements that the source shows, however they are stored"""
     x = np.arange(12.0)

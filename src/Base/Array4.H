@@ -185,7 +185,7 @@ namespace pyAMReX
                     if (!arr.writeable())
                         throw py::value_error(array_name + " is a writeable view, but this source is "
                             "read-only. Use " + array_name + "_const or copy the source first, e.g., "
-                            "with numpy.array(source).");
+                            "with numpy.array(source, order='C').");
                 }
 
                 py::buffer_info buf = arr.request();
@@ -221,7 +221,43 @@ namespace pyAMReX
                         "and the others whole elements. Copy it first, e.g., with "
                         "numpy.array(source, order='C').");
 
+                // strides in elements; unused strides are set as if the axis was contiguous
+                Long const jstride = uses_stride(1) ?
+                    static_cast<Long>(buf.strides.at(1) / item_size) :
+                    static_cast<Long>(buf.shape.at(2));
+                Long const kstride = uses_stride(0) ?
+                    static_cast<Long>(buf.strides.at(0) / item_size) :
+                    jstride * static_cast<Long>(buf.shape.at(1));
+
                 auto a4 = std::make_unique< Array4<T> >();
+
+                // In GPU builds, unless AMReX_ARRAY4_64BIT_INDEX is ON, AMReX stores the j and
+                // k strides as int and also adds up the offset of an element in 32 bit. As for
+                // the box of a BaseFab, less than 2^31 elements can be in reach.
+                using stride_t = std::remove_cvref_t<decltype(a4.get()->stride.a[0])>;
+                if constexpr (std::is_same_v<stride_t, int>)
+                {
+                    // offset of the last element along an axis; limiting the stride avoids an
+                    // overflow here and is still too far
+                    constexpr Long int_max = std::numeric_limits<int>::max();
+                    auto const last_offset = [&](std::size_t axis, Long stride) {
+                        return uses_stride(axis) ?
+                            std::clamp(stride, -int_max, int_max) * static_cast<Long>(buf.shape.at(axis) - 1) :
+                            Long(0);
+                    };
+                    Long lowest = 0, highest = 0;
+                    for (Long const offset : {last_offset(2, 1), last_offset(1, jstride), last_offset(0, kstride)}) {
+                        lowest += std::min(offset, Long(0));
+                        highest += std::max(offset, Long(0));
+                    }
+                    if (lowest <= -int_max || highest >= int_max)
+                        throw py::value_error(array_name + " cannot view this source, because its "
+                            "elements are too far apart for the 32-bit indices of this GPU build. "
+                            "View a smaller part, copy a source with gaps first, e.g., with "
+                            "numpy.array(source, order='C'), or build AMReX with "
+                            "AMReX_ARRAY4_64BIT_INDEX=ON.");
+                }
+
                 a4.get()->p = static_cast<T*>(buf.ptr);
                 a4.get()->begin = IntVectND<4>{0, 0, 0, 0};
                 // C->F index conversion here
@@ -240,15 +276,10 @@ namespace pyAMReX
                 //  a4.set_stride<2>(buf.strides.at(0));
                 // Unfortunately, amrex::Array4 does not have a public function for setting
                 // strides. The j and k strides are stored at stride.a[0] and stride.a[1].
-                // Unused strides are set as if the axis was contiguous.
-                a4.get()->stride.a[0] = uses_stride(1) ?
-                    static_cast<Long>(buf.strides.at(1) / item_size) :
-                    static_cast<Long>(buf.shape.at(2));
-                a4.get()->stride.a[1] = uses_stride(0) ?
-                    static_cast<Long>(buf.strides.at(0) / item_size) :
-                    a4.get()->template get_stride<1>() * static_cast<Long>(buf.shape.at(1));
+                a4.get()->stride.a[0] = static_cast<stride_t>(jstride);
+                a4.get()->stride.a[1] = static_cast<stride_t>(kstride);
                 // 3D == no component: stride here should not matter
-                auto const nstride = a4.get()->template get_stride<2>() * (Long)buf.shape.at(0);
+                Long const nstride = kstride * static_cast<Long>(buf.shape.at(0));
                 // Since AMReX-Codes/amrex#6225, the component stride of an Array4 is stored
                 // separately in stride.n (and stride.a has only two elements); before that,
                 // it was stored at stride.a[2].

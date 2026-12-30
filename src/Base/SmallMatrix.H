@@ -258,7 +258,14 @@ namespace
                 // todo: we could check and store here if the array buffer we got is read-only
 
                 return sm;
-            }))
+            }),
+            "Copy from an array, e.g., a NumPy array.\n\n"
+            "Reads the elements of the source in C index order, whatever its memory layout is, and "
+            "fills this matrix in its own storage order. With order \"F\", element (row, column) "
+            "is thus source[column, row], for a source of shape (columns, rows).\n\n"
+            "This is the index order of to_numpy(order=\"C\"). An array with the default index order "
+            "of to_numpy(), which is \"F\", must be transposed first, e.g., "
+            "SmallMatrix(m.to_numpy().T).")
 
             /* init from __cuda_array_interface__: device-to-host copy
              * TODO

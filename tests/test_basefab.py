@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
 
+import subprocess
+import sys
+import textwrap
+from importlib.machinery import EXTENSION_SUFFIXES
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -63,6 +69,63 @@ def test_fab_array4_strides(fab_type):
     view[...] = np.arange(view.size).reshape(view.shape)
     fab = fab_type(Array4(mem.array(), 1, 2))
     np.testing.assert_array_equal(np.array(fab, copy=False), view[1:])
+
+    # no elements
+    for arr in (Array4(), Array4(x[:0]), Array4(x[:, :0]), Array4(x[:, :, :0])):
+        assert np.array(fab_type(arr), copy=False).size == 0
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_fab_array4_extents(dim):
+    """A 1D or 2D fab cannot view an Array4 with more elements along k (and j)
+
+    Run in a subprocess, because this one already uses the 3D module.
+    """
+    space = Path(amr.__file__).parent.parent / f"space{dim}d"
+    if not any(
+        (space / f"amrex_{dim}d_pybind{s}").exists() for s in EXTENSION_SUFFIXES
+    ):
+        pytest.skip(f"pyAMReX was built without {dim}D")
+
+    code = f"""
+        import numpy as np
+        import amrex.space{dim}d as amr
+
+        single = amr.Config.precision == "SINGLE"
+        Array4 = amr.Array4_float if single else amr.Array4_double
+        dtype = np.float32 if single else np.float64
+
+        for fab_type in (amr.BaseFab_Real, amr.FArrayBox):
+            # dropped elements, or elements that do not exist
+            shapes = [(2, 3, 4), (2, 1, 4), (0, 3, 4), (0, 1, 4)]
+            if {dim} == 1:
+                shapes += [(1, 3, 4), (1, 0, 4)]
+            for shape in shapes:
+                arr = Array4(np.ones(shape, dtype))
+                for args in ((arr,), (arr, amr.IndexType.cell_type())):
+                    try:
+                        fab_type(*args)
+                    except ValueError as e:
+                        assert "extents" in str(e), e
+                    else:
+                        raise AssertionError(f"no error for {{fab_type}} {{shape}}")
+
+            shapes = [(1, 1, 4), (1, 1, 0)]
+            if {dim} == 2:
+                shapes += [(1, 3, 4), (1, 0, 4)]
+            for shape in shapes:
+                x = np.arange(np.prod(shape), dtype=dtype).reshape(shape)
+                view = np.array(fab_type(Array4(x)), copy=False)
+                assert view.shape == (1, *shape)
+                np.testing.assert_array_equal(view[0], x)
+                assert x.size == 0 or np.shares_memory(view, x)
+        print("checked")
+    """
+    out = subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(code)], capture_output=True, text=True
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split()[-1] == "checked"
 
 
 def test_basefab_dlpack(assert_keeps_python_alive):

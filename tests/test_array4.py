@@ -316,8 +316,11 @@ def test_array4_rejects_readonly():
         np.frombuffer(bytes(192), "d").reshape(2, 3, 4),
         np.broadcast_to(np.arange(4.0), (2, 3, 4)),
     ):
-        with pytest.raises(ValueError, match="Array4_double_const"):
+        with pytest.raises(ValueError, match="Array4_double_const.*order='C'"):
             amr.Array4_double(src)
+
+        # the suggested copy works for any memory layout of the source
+        assert amr.Array4_double(np.array(src, order="C")).size == 24
 
         # read-only views
         a4 = amr.Array4_double_const(src)
@@ -438,10 +441,49 @@ def test_array4_rejects_strides():
 
 @pytest.mark.skipif(sys.maxsize < 2**32, reason="Requires 64-bit addressing")
 def test_array4_large_strides():
-    """Strides beyond 32 bit, not accessed: this memory does not exist"""
-    strides = (2**32, 32, 8)
-    x = np.lib.stride_tricks.as_strided(np.ones((2, 3, 4)), strides=strides)
-    assert amr.Array4_double(x).__array_interface__["strides"][1:] == strides
+    """Strides and offsets beyond 32 bit, not accessed: this memory does not exist"""
+
+    def is_viewed(shape, strides, Array4=amr.Array4_double, dtype="d"):
+        x = np.lib.stride_tricks.as_strided(
+            np.ones((1, 1, 1), dtype), shape=shape, strides=strides
+        )
+        try:
+            a4 = Array4(x)
+        except ValueError as e:
+            assert "AMReX_ARRAY4_64BIT_INDEX" in str(e)
+            return False
+        # an Array4 must not silently use other strides
+        for extent, expected, actual in zip(
+            shape, strides, a4.__array_interface__["strides"][1:]
+        ):
+            assert extent == 1 or actual == expected
+        return True
+
+    # less than 2**31 elements in reach
+    limit = np.iinfo(np.intc).max * 8
+    assert is_viewed((2, 3, 4), (2**32, 32, 8))
+    assert is_viewed((2, 1, 1), (limit - 8, 8, 8))
+    assert is_viewed((2, 1, 1), (8 - limit, 8, 8))
+    assert is_viewed((2, 2, 1), (limit - 8, 8 - limit, 8))
+
+    # AMReX uses 32-bit indices in GPU builds, unless AMReX_ARRAY4_64BIT_INDEX is ON
+    results = [
+        # one stride
+        is_viewed((2, 1, 1), (limit, 8, 8)),
+        is_viewed((2, 1, 1), (-limit, 8, 8)),
+        is_viewed((1, 2, 1), (8, limit, 8)),
+        is_viewed((2, 3, 4), (2**32, 8, 2), amr.Array4_short, "h"),
+        is_viewed((2, 3, 4), (24, 2**33, 2), amr.Array4_short, "h"),
+        is_viewed((2, 3, 4), (2**62, 32, 8)),
+        # contiguous
+        is_viewed((2, 50000, 50000), (50000 * 50000 * 8, 50000 * 8, 8)),
+        is_viewed((1, 50000, 50000), (50000 * 50000 * 8, 50000 * 8, 8)),
+        # only the offset of the last element
+        is_viewed((3, 3, 4), (2**33, 32, 8)),
+        is_viewed((2, 2, 4), (2**33, 2**33, 8)),
+        is_viewed((2, 1, 2), (limit - 8, 8, 8)),
+    ]
+    assert all(results) or (amr.Config.have_gpu and not any(results))
 
 
 def test_array4_dlpack_capsules():
