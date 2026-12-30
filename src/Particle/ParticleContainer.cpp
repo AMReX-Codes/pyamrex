@@ -14,8 +14,8 @@ namespace
 {
     using namespace amrex;
 
-    nb::object pack_ids (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
-                         nb::ndarray<nb::numpy, amrex::Long, nb::ndim<1>> ids)
+    void pack_ids (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
+                   nb::ndarray<nb::numpy, amrex::Long, nb::ndim<1>> ids)
     {
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
@@ -31,11 +31,10 @@ namespace
         for (int i = 0; i < N; i++) {
             particle_impl::pack_id(idcpus_ptr[i], ids_ptr[i]);
         }
-        return nb::none();
     }
 
-    nb::object pack_cpus (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
-                          nb::ndarray<nb::numpy, int, nb::ndim<1>> cpus)
+    void pack_cpus (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
+                    nb::ndarray<nb::numpy, int, nb::ndim<1>> cpus)
     {
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
@@ -51,7 +50,6 @@ namespace
         for (int i = 0; i < N; i++) {
             particle_impl::pack_cpu(idcpus_ptr[i], cpus_ptr[i]);
         }
-        return nb::none();
     }
 
     Long unpack_id (uint64_t idcpu) {
@@ -63,7 +61,8 @@ namespace
     }
 
     template<typename T, T (*Unpack)(uint64_t)>
-    nb::object unpack_array (
+    nb::typed<nb::object, nb::ndarray<nb::numpy, T>>
+    unpack_array (
         nb::ndarray<nb::numpy, uint64_t, nb::c_contig> idcpus)
     {
         nb::list shape;

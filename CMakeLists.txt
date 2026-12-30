@@ -89,10 +89,6 @@ option(pyAMReX_INSTALL
     "Enable install targets for pyAMReX"
     ON
 )
-option(pyAMReX_BUILD_STUBS
-    "Regenerate the committed nanobind type stubs"
-    OFF
-)
 
 # change the default build type to Release (or RelWithDebInfo) instead of Debug
 set_default_build_type("Release")
@@ -115,7 +111,7 @@ math(EXPR list_last "${list_len} - 1")
 list(GET AMReX_SPACEDIM ${list_last} AMReX_SPACEDIM_LAST)
 
 # Python
-find_package(Python 3.8.0 COMPONENTS Interpreter Development.Module REQUIRED)
+find_package(Python 3.10.0 COMPONENTS Interpreter Development.Module REQUIRED)
 
 # default installation directories: Python
 pyamrex_set_default_install_dirs_python()
@@ -130,14 +126,10 @@ include(${pyAMReX_SOURCE_DIR}/cmake/dependencies/nanobind.cmake)
 #
 foreach(D IN LISTS AMReX_SPACEDIM)
     # collect all objects for compilation
-    # nanobind owns the extension suffix and runtime linkage. pyAMReX owns
-    # optimization and stripping decisions, so disable nanobind's size and
-    # strip transformations. pyAMReX_IPO below remains the single owner of
-    # interprocedural optimization.
-    set(_pyAMReX_nanobind_options
-        NB_STATIC NB_SUPPRESS_WARNINGS NOMINSIZE NOSTRIP)
+    #   NOMINSIZE: we instantiate AMReX kernels in our bindings, thus keep the
+    #              optimization level of the build type instead of using -Os
     nanobind_add_module(pyAMReX_${D}d
-        ${_pyAMReX_nanobind_options}
+        NB_STATIC NB_SUPPRESS_WARNINGS NOMINSIZE
         src/pyAMReX.cpp
     )
     add_library(pyAMReX::pyAMReX_${D}d ALIAS pyAMReX_${D}d)
@@ -167,7 +159,11 @@ foreach(D IN LISTS AMReX_SPACEDIM)
     # link dependencies
     target_link_libraries(pyAMReX_${D}d PUBLIC AMReX::amrex_${D}d)
     if(pyAMReX_IPO)
-        pyamrex_enable_IPO(pyAMReX_${D}d)
+        if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+            pyamrex_enable_IPO(pyAMReX_${D}d)
+        else()
+            pyamrex_enable_IPO_default(pyAMReX_${D}d)
+        endif()
     endif()
 
     # set Python module properties
@@ -367,24 +363,6 @@ add_custom_target(pyAMReX_python_sources ALL
     VERBATIM
 )
 add_dependencies(pyAMReX_python_sources pyAMReX_${AMReX_SPACEDIM_LAST}d)
-
-# Generate the private extension stubs without importing the public wrapper
-# package.  The wrapper monkey-patches convenience methods onto bound classes;
-# importing the bare extension keeps those Python helpers in their hand-written
-# wrapper stubs and lets nanobind describe only the native API it owns.
-if(pyAMReX_BUILD_STUBS)
-    add_custom_target(pyAMReX_stubs)
-    foreach(D IN LISTS AMReX_SPACEDIM)
-        nanobind_add_stub(pyAMReX_${D}d_stub
-            MODULE amrex_${D}d_pybind
-            OUTPUT
-                ${pyAMReX_SOURCE_DIR}/src/amrex/space${D}d/amrex_${D}d_pybind/__init__.pyi
-            PYTHON_PATH $<TARGET_FILE_DIR:pyAMReX_${D}d>
-            DEPENDS pyAMReX_${D}d
-        )
-        add_dependencies(pyAMReX_stubs pyAMReX_${D}d_stub)
-    endforeach()
-endif()
 
 
 # Tests #######################################################################

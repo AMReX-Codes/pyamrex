@@ -75,20 +75,20 @@ void init_BoxArray(nb::module_ &m) {
         .def("cell_equal", &BoxArray::CellEqual)
 
         .def("max_size",
-            nb::overload_cast< int >(&BoxArray::maxSize))
+            nb::overload_cast< int >(&BoxArray::maxSize), nb::rv_policy::none)
         .def("max_size",
-            nb::overload_cast< IntVect const& >(&BoxArray::maxSize))
+            nb::overload_cast< IntVect const& >(&BoxArray::maxSize), nb::rv_policy::none)
 
         .def("refine",
-            nb::overload_cast< int >(&BoxArray::refine))
+            nb::overload_cast< int >(&BoxArray::refine), nb::rv_policy::none)
         .def("refine",
-            nb::overload_cast< IntVect const & >(&BoxArray::refine))
+            nb::overload_cast< IntVect const & >(&BoxArray::refine), nb::rv_policy::none)
 
         //! Coarsen each Box in the BoxArray to the specified ratio.
         .def("coarsen",
-            nb::overload_cast< IntVect const & >(&BoxArray::coarsen))
+            nb::overload_cast< IntVect const & >(&BoxArray::coarsen), nb::rv_policy::none)
         .def("coarsen",
-            nb::overload_cast< int >(&BoxArray::coarsen))
+            nb::overload_cast< int >(&BoxArray::coarsen), nb::rv_policy::none)
 
         //! Coarsen each Box in the BoxArray to the specified ratio.
         .def("coarsenable",
@@ -125,21 +125,21 @@ void init_BoxArray(nb::module_ &m) {
     //! \brief Apply surroundingNodes(Box,int) to each Box in
     //! BoxArray.  See the documentation of Box for details.
     .def("surroundingNodes",
-            nb::overload_cast<>(&BoxArray::surroundingNodes))
+            nb::overload_cast<>(&BoxArray::surroundingNodes), nb::rv_policy::none)
     .def("surroundingNodes",
-            nb::overload_cast<int>(&BoxArray::surroundingNodes))
+            nb::overload_cast<int>(&BoxArray::surroundingNodes), nb::rv_policy::none)
 
     //! Apply Box::enclosedCells() to each Box in the BoxArray.
     .def("enclosed_cells",
-            nb::overload_cast<>(&BoxArray::enclosedCells))
+            nb::overload_cast<>(&BoxArray::enclosedCells), nb::rv_policy::none)
     .def("enclosed_cells",
-            nb::overload_cast<int>(&BoxArray::enclosedCells))
+            nb::overload_cast<int>(&BoxArray::enclosedCells), nb::rv_policy::none)
 
     //! Convert nodality of each box in the BoxArray
     .def("convert",
-            nb::overload_cast< IndexType >(&BoxArray::convert))
+            nb::overload_cast< IndexType >(&BoxArray::convert), nb::rv_policy::none)
     .def("convert",
-            nb::overload_cast< IntVect const &>(&BoxArray::convert))
+            nb::overload_cast< IntVect const &>(&BoxArray::convert), nb::rv_policy::none)
 /*
     //! Apply Box::shift(int,int) to each Box in the BoxArray.
     BoxArray& shift (int dir, int nzones);

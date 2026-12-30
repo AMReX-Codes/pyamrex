@@ -515,3 +515,15 @@ def test_mfab_copy(mfab):
     # check new mfab is the original data
     for i in range(new_mfab.num_comp):
         np.testing.assert_allclose(new_mfab.max(i), 42.0)
+
+
+def test_info_setters_can_be_chained():
+    info = amr.MFInfo()
+    assert info.set_alloc(False).set_arena(amr.The_Cpu_Arena()) is info
+    assert not info.alloc
+
+    it_info = amr.MFItInfo()
+    assert it_info.set_dynamic(True).set_num_streams(1).disable_device_sync() is it_info
+    assert it_info.dynamic
+    assert it_info.num_streams == 1
+    assert not it_info.device_sync

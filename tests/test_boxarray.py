@@ -37,3 +37,13 @@ def test_boxarray_list():
 
     print(ba.d_numPts)
     print(ba.ix_type())
+
+
+def test_in_place_operations_return_the_same_boxarray():
+    """Operations that modify a box array can be chained."""
+    ba = amr.BoxArray(amr.Box(amr.IntVect(0), amr.IntVect(63)))
+
+    assert ba.max_size(32) is ba
+    assert ba.refine(2).coarsen(2) is ba
+    assert ba.surroundingNodes().enclosed_cells() is ba
+    assert ba.size == 2 ** amr.Config.spacedim

@@ -15,10 +15,6 @@
 #include <variant>
 
 
-namespace amrex {
-   struct Config {};
-}
-
 namespace
 {
     using ConfigValue = std::variant<
@@ -51,13 +47,13 @@ namespace
             repr += "\n    " + name;
             repr.append(name_width - name.size(), ' ');
             repr += " = ";
-            repr += py::repr(py::cast(entry.value)).cast<std::string>();
+            repr += nb::repr(nb::cast(entry.value)).c_str();
         }
         return repr;
     }
 }
 
-void init_Config (py::module& m)
+void init_Config (nb::module_& m)
 {
     using namespace amrex;
 
@@ -142,54 +138,65 @@ void init_Config (py::module& m)
         }
     );
 
-    py::dict config_metaclass_namespace;
-    config_metaclass_namespace["__module__"] = m.attr("__name__");
-    config_metaclass_namespace["__repr__"] = py::cpp_function(
-        [config]() {
-            return config_repr(*config);
-        }
-    );
-    py::object const amrex_class = m.attr("AMReX");
-    py::object const pybind11_metaclass = py::type::of(amrex_class);
-    py::object const config_metaclass = py::type::of(pybind11_metaclass)(
-        "ConfigMeta",
-        py::make_tuple(pybind11_metaclass),
-        config_metaclass_namespace
+    // Printing the class itself (repr(Config)) shows the build configuration in
+    // interactive use. This needs a custom metaclass, but nanobind's metaclass
+    // cannot be derived from. Thus, Config is a regular Python class and the
+    // properties of its metaclass act as (read-only) static properties.
+    nb::object const builtins = nb::module_::import_("builtins");
+    nb::object const py_type = builtins.attr("type");
+    nb::object const py_property = builtins.attr("property");
+
+    nb::dict metaclass_namespace;
+    metaclass_namespace["__module__"] = m.attr("__name__");
+    metaclass_namespace["__repr__"] = nb::cpp_function(
+        [config]() { return config_repr(*config); },
+        nb::name("__repr__")
     );
 
-    py::class_<Config> pyAMReXConfig(
-        m, "Config", py::metaclass(config_metaclass)
-    );
-    for (auto const & kv : *config)
-    {
-        std::string const & name = kv.first;
-        ConfigEntry const & entry = kv.second;
-        pyAMReXConfig.def_property_readonly_static(
-            name.c_str(),
-            [config, name](py::object const &) {
-                return config->at(name).value;
-            },
-            entry.doc
-        );
-    }
-    pyAMReXConfig.def_static(
-        "to_dict",
+    nb::dict config_namespace;
+    config_namespace["__module__"] = m.attr("__name__");
+    config_namespace["__doc__"] = "Build configuration of AMReX";
+    config_namespace["to_dict"] = builtins.attr("staticmethod")(nb::cpp_function(
         [config]() {
-            py::dict d;
+            nb::dict d;
             for (auto const & [name, entry] : *config)
             {
                 d[name.c_str()] = entry.value;
             }
             return d;
         },
+        nb::name("to_dict"),
         "Return the AMReX build configuration as a dictionary."
-    );
+    ));
+
+    for (auto const & kv : *config)
+    {
+        char const * const name = kv.first.c_str();
+        ConfigEntry const & entry = kv.second;
+        metaclass_namespace[name] = py_property(
+            nb::cpp_function(
+                [value = entry.value](nb::handle) { return value; },
+                nb::name(name)
+            ),
+            nb::arg("doc") = entry.doc
+        );
+        // shadowed by the metaclass property above; documents the attribute
+        // for stubs, Sphinx and tab completion
+        config_namespace[name] = entry.value;
+    }
 
     // runtime-mutable option, not part of the static build configuration
-    pyAMReXConfig.def_property_static(
-        "verbose",
-        [](py::object const &) { return Verbose(); },
-        [](py::object const &, int const v) { SetVerbose(v); },
-        "Verbosity level of AMReX outputs"
+    metaclass_namespace["verbose"] = py_property(
+        nb::cpp_function([](nb::handle) { return Verbose(); }, nb::name("verbose")),
+        nb::cpp_function([](nb::handle, int const v) { SetVerbose(v); }, nb::name("verbose")),
+        nb::arg("doc") = "Verbosity level of AMReX outputs"
+    );
+    config_namespace["verbose"] = Verbose();
+
+    nb::object const config_metaclass = py_type(
+        "ConfigMeta", nb::make_tuple(py_type), metaclass_namespace
+    );
+    m.attr("Config") = config_metaclass(
+        "Config", nb::make_tuple(), config_namespace
     );
 }

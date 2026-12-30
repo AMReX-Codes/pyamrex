@@ -41,7 +41,7 @@ namespace
      */
     struct PyAmrCore : public amrex::AmrCore
     {
-        NB_TRAMPOLINE(amrex::AmrCore, 5);
+        NB_TRAMPOLINE(amrex::AmrCore);
 
         // We use the _NAME variants so Python subclasses override using
         // snake_case method names, consistent with pyAMReX conventions.
@@ -49,12 +49,12 @@ namespace
             int lev, amrex::TagBoxArray& tags, amrex::Real time, int ngrow
         ) override
         {
-            // The generic trampoline macro casts lvalue arguments with the
-            // automatic policy.  For this mutable, non-copyable callback
-            // argument that would attempt to create an owned Python object.
-            // Explicitly expose the existing AMReX object as a reference.
-            nb::detail::ticket ticket(nb_trampoline, "error_est", true);
-            nb_trampoline.base().attr(ticket.key)(
+            // NB_OVERRIDE_* macros copy arguments that are passed by reference.
+            // TagBoxArray is mutable and not copyable, so call the Python
+            // override directly and pass a reference to the existing object.
+            nb::gil_scoped_acquire const gil;
+            nb::object const self = nb::find(static_cast<amrex::AmrCore&>(*this));
+            self.attr("error_est")(
                 lev, nb::cast(&tags, nb::rv_policy::reference), time, ngrow);
         }
 

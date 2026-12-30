@@ -19,8 +19,8 @@ void init_MFInfo(nb::module_ &m)
 
         .def(nb::init<>())
 
-        .def("set_alloc", &MFInfo::SetAlloc)
-        .def("set_arena", &MFInfo::SetArena)
+        .def("set_alloc", &MFInfo::SetAlloc, nb::rv_policy::none)
+        .def("set_arena", &MFInfo::SetArena, nb::rv_policy::none)
                 //.def("set_tag", nb::overload_cast< std::string >(&MFInfo::SetTag))
         .def("set_tag", [](MFInfo &info, std::string tag) { info.SetTag(std::move(tag)); });
 
@@ -33,14 +33,14 @@ void init_MFInfo(nb::module_ &m)
 
         .def(nb::init<>())
 
-        .def("enable_tiling", &MFItInfo::EnableTiling,
+        .def("enable_tiling", &MFItInfo::EnableTiling, nb::rv_policy::none,
              nb::arg("ts") /*=FabArrayBase::mfiter_tile_size*/ )
-        .def("set_dynamic", &MFItInfo::SetDynamic,
+        .def("set_dynamic", &MFItInfo::SetDynamic, nb::rv_policy::none,
              nb::arg("f"))
-        .def("disable_device_sync", &MFItInfo::DisableDeviceSync)
-        .def("set_device_sync", &MFItInfo::SetDeviceSync,
+        .def("disable_device_sync", &MFItInfo::DisableDeviceSync, nb::rv_policy::none)
+        .def("set_device_sync", &MFItInfo::SetDeviceSync, nb::rv_policy::none,
              nb::arg("f"))
-        .def("set_num_streams", &MFItInfo::SetNumStreams,
+        .def("set_num_streams", &MFItInfo::SetNumStreams, nb::rv_policy::none,
              nb::arg("n"))
-        .def("use_default_stream", &MFItInfo::UseDefaultStream);
+        .def("use_default_stream", &MFItInfo::UseDefaultStream, nb::rv_policy::none);
 }

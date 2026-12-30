@@ -185,12 +185,12 @@ void init_Box(nb::module_ &m) {
         // setRange
         // shiftHalf
         .def("shift",
-             nb::overload_cast< int, int >(&Box::shift),
+             nb::overload_cast< int, int >(&Box::shift), nb::rv_policy::none,
              nb::arg("dir"), nb::arg("nzones"),
              "Shift this Box nzones indexing positions in coordinate direction dir."
         )
         .def("shift",
-            nb::overload_cast< IntVect const & >(&Box::shift),
+            nb::overload_cast< IntVect const & >(&Box::shift), nb::rv_policy::none,
             nb::arg("iv"),
             "Equivalent to b.shift(0,iv[0]).shift(1,iv[1]) ..."
         )
@@ -201,7 +201,7 @@ void init_Box(nb::module_ &m) {
         .def(nb::self -= IntVect())
 
         .def("convert",
-             nb::overload_cast< IndexType >(&Box::convert),
+             nb::overload_cast< IndexType >(&Box::convert), nb::rv_policy::none,
              nb::arg("typ"),
              "Convert the Box from the current type into the\n"
              "argument type.  This may change the Box coordinates:\n"
@@ -210,7 +210,7 @@ void init_Box(nb::module_ &m) {
              "other type mappings make no change."
         )
         .def("convert",
-             nb::overload_cast< IntVect const & >(&Box::convert),
+             nb::overload_cast< IntVect const & >(&Box::convert), nb::rv_policy::none,
              nb::arg("typ"),
              "Convert the Box from the current type into the\n"
              "argument type.  This may change the Box coordinates:\n"
@@ -220,81 +220,81 @@ void init_Box(nb::module_ &m) {
         )
 
         .def("grow",
-             nb::overload_cast< int >(&Box::grow),
+             nb::overload_cast< int >(&Box::grow), nb::rv_policy::none,
              nb::arg("n_cell"),
              "Grow Box in all directions by given amount.\n"
              "NOTE: n_cell negative shrinks the Box by that number of cells."
         )
         .def("grow",
-             nb::overload_cast< IntVect const & >(&Box::grow),
+             nb::overload_cast< IntVect const & >(&Box::grow), nb::rv_policy::none,
              nb::arg("n_cells"),
              "Grow Box in each direction by specified amount."
         )
         .def("grow",
-             nb::overload_cast< int, int >(&Box::grow),
+             nb::overload_cast< int, int >(&Box::grow), nb::rv_policy::none,
              nb::arg("idir"), nb::arg("n_cell"),
              "Grow the Box on the low and high end by n_cell cells\n"
              "in direction idir."
         )
         .def("grow",
-             nb::overload_cast< Direction, int >(&Box::grow),
+             nb::overload_cast< Direction, int >(&Box::grow), nb::rv_policy::none,
              nb::arg("d"), nb::arg("n_cell")
         )
         /* TODO: Bind Orientation class first
         .def("grow",
-             nb::overload_cast< Orientation, int >(&Box::grow),
+             nb::overload_cast< Orientation, int >(&Box::grow), nb::rv_policy::none,
              nb::arg("face"), nb::arg("n_cell")=1,
              "Grow in the direction of the given face."
         )
         */
         .def("grow_low",
-             nb::overload_cast< int, int >(&Box::growLo),
+             nb::overload_cast< int, int >(&Box::growLo), nb::rv_policy::none,
              nb::arg("idir"), nb::arg("n_cell")=1,
              "Grow the Box on the low end by n_cell cells in direction idir.\n"
              "NOTE: n_cell negative shrinks the Box by that number of cells."
         )
         .def("grow_low",
-             nb::overload_cast< Direction, int >(&Box::growLo),
+             nb::overload_cast< Direction, int >(&Box::growLo), nb::rv_policy::none,
              nb::arg("d"), nb::arg("n_cell")=1
         )
         .def("grow_high",
-             nb::overload_cast< int, int >(&Box::growHi),
+             nb::overload_cast< int, int >(&Box::growHi), nb::rv_policy::none,
              nb::arg("idir"), nb::arg("n_cell")=1,
              "Grow the Box on the high end by n_cell cells in\n"
              "direction idir.  NOTE: n_cell negative shrinks the Box by that\n"
              "number of cells."
         )
         .def("grow_high",
-             nb::overload_cast< Direction, int >(&Box::growHi),
+             nb::overload_cast< Direction, int >(&Box::growHi), nb::rv_policy::none,
              nb::arg("d"), nb::arg("n_cell")=1
         )
 
         .def("surrounding_nodes",
-             nb::overload_cast< >(&Box::surroundingNodes),
+             nb::overload_cast< >(&Box::surroundingNodes), nb::rv_policy::none,
              "Convert to NODE type in all directions.")
         .def("surrounding_nodes",
-             nb::overload_cast< int >(&Box::surroundingNodes),
+             nb::overload_cast< int >(&Box::surroundingNodes), nb::rv_policy::none,
              nb::arg("dir"),
              "Convert to NODE type in given direction.")
         .def("surrounding_nodes",
-             nb::overload_cast< Direction >(&Box::surroundingNodes),
+             nb::overload_cast< Direction >(&Box::surroundingNodes), nb::rv_policy::none,
              nb::arg("d"),
              "Convert to NODE type in given direction.")
 
         .def("enclosed_cells",
-             nb::overload_cast< >(&Box::enclosedCells),
+             nb::overload_cast< >(&Box::enclosedCells), nb::rv_policy::none,
              "Convert to CELL type in all directions.")
         .def("enclosed_cells",
-             nb::overload_cast< int >(&Box::enclosedCells),
+             nb::overload_cast< int >(&Box::enclosedCells), nb::rv_policy::none,
              nb::arg("dir"),
              "Convert to CELL type in given direction.")
         .def("enclosed_cells",
-             nb::overload_cast< Direction >(&Box::enclosedCells),
+             nb::overload_cast< Direction >(&Box::enclosedCells), nb::rv_policy::none,
              nb::arg("d"),
              "Convert to CELL type in given direction.")
 
         .def("make_slab",
-             &Box::makeSlab,
+             &Box::makeSlab, nb::rv_policy::none,
              nb::arg("direction"), nb::arg("slab_index"),
              "Flatten the box in one direction.")
 

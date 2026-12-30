@@ -3,7 +3,7 @@
 Downstream Nanobind Extensions
 ==============================
 
-pyAMReX 26.07 changes its native binding ABI from pybind11 to nanobind 2.12.
+pyAMReX 27.01 changes its native binding ABI from pybind11 to nanobind 3.1.
 The public Python package names and the historical private extension basenames
 are unchanged, but downstream native extensions must rebuild and migrate their
 bindings in the same release cycle.
@@ -35,3 +35,20 @@ migration is not possible.
 
 The first nanobind-based pyAMReX release is consequently a native ABI
 transition, despite preserving its Python API.
+
+Argument conversion
+-------------------
+
+nanobind converts Python arguments more strictly than pybind11: ``bool``
+parameters accept only ``True`` and ``False``. Convert other values, such as
+``1`` or ``numpy.bool_``, with ``bool(...)`` first.
+
+References in C++ bindings
+--------------------------
+
+For a function that returns ``T&``, nanobind returns a copy by default, also if
+a Python object for this instance already exists. Pass
+``nb::rv_policy::none`` for functions that return ``*this``, e.g., to chain
+calls, and ``nb::rv_policy::reference_internal`` for functions that return a
+member. Arguments of Python callbacks are copied, too: use a pointer, such as
+``std::function<void(T*)>``, if the callback modifies its argument.

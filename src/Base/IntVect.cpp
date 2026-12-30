@@ -130,24 +130,26 @@ namespace
             .def("__truediv__",
                  nb::overload_cast<const iv_type&>(&iv_type::operator/, nb::const_))
             .def("__iadd__",
-                 nb::overload_cast<int>(&iv_type::operator+=))
+                 nb::overload_cast<int>(&iv_type::operator+=), nb::rv_policy::none)
             .def("__iadd__",
-                 nb::overload_cast<const iv_type&>(&iv_type::operator+=))
+                 nb::overload_cast<const iv_type&>(&iv_type::operator+=), nb::rv_policy::none)
             .def("__isub__",
-                 nb::overload_cast<int>(&iv_type::operator-=))
+                 nb::overload_cast<int>(&iv_type::operator-=), nb::rv_policy::none)
             .def("__isub__",
-                 nb::overload_cast<const iv_type&>(&iv_type::operator-=))
+                 nb::overload_cast<const iv_type&>(&iv_type::operator-=), nb::rv_policy::none)
             .def("__imul__",
-                 nb::overload_cast<int>(&iv_type::operator*=))
+                 nb::overload_cast<int>(&iv_type::operator*=), nb::rv_policy::none)
             .def("__imul__",
-                 nb::overload_cast<const iv_type&>(&iv_type::operator*=))
+                 nb::overload_cast<const iv_type&>(&iv_type::operator*=), nb::rv_policy::none)
             .def("__itruediv__",
-                 nb::overload_cast<int>(&iv_type::operator/=))
+                 nb::overload_cast<int>(&iv_type::operator/=), nb::rv_policy::none)
             .def("__itruediv__",
-                 nb::overload_cast<const iv_type&>(&iv_type::operator/=))
+                 nb::overload_cast<const iv_type&>(&iv_type::operator/=), nb::rv_policy::none)
 
             .def("numpy",
-                 [](const iv_type& iv) {
+                 [](const iv_type& iv)
+                     -> nb::typed<nb::object, nb::ndarray<nb::numpy, int, nb::ndim<1>>>
+                 {
                      auto numpy = nb::module_::import_("numpy");
                      auto result = numpy.attr("empty")(
                          nb::make_tuple(dim),

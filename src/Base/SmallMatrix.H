@@ -94,7 +94,7 @@ namespace
         py_sm
             .def("dot", &SM::dot)
             .def("prod", &SM::product)  // NumPy name
-            .def("set_val", &SM::setVal)
+            .def("set_val", &SM::setVal, nb::rv_policy::none)
             .def("sum", &SM::sum)
             .def_prop_ro("T", &SM::transpose)   // NumPy name
 
@@ -179,6 +179,7 @@ namespace
             return nb::borrow<nb::class_<SM>>(registered);
 
         using T = typename SM::value_type;
+        using T_no_cv = std::remove_cv_t<T>;
         static constexpr int row_size = SM::row_size;
         static constexpr int column_size = SM::column_size;
         static constexpr Order ordering = SM::ordering;
@@ -311,7 +312,7 @@ namespace
                 dlpack::DLPackInfo info;
                 info.data = const_cast<void*>(
                     static_cast<void const*>(&sm.template get<0>()));
-                // SmallMatrix data lives in the pybind11-owned object itself
+                // SmallMatrix data lives in the nanobind-owned object itself
                 // (host memory); the capsule's producer reference keeps the
                 // stack value type alive
                 info.device = DLDevice{kDLCPU, 0};

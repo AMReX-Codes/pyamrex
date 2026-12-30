@@ -70,27 +70,27 @@ void init_RealVect(nb::module_ &m) {
           .def("__ge__",&RealVect::operator>=)
 
           .def("__iadd__",
-               nb::overload_cast<Real>(&RealVect::operator+=))
+               nb::overload_cast<Real>(&RealVect::operator+=), nb::rv_policy::none)
           .def("__iadd__",
-               nb::overload_cast<const RealVect&>(&RealVect::operator+=))
+               nb::overload_cast<const RealVect&>(&RealVect::operator+=), nb::rv_policy::none)
           .def("__add__",
                nb::overload_cast<Real>(&RealVect::operator+, nb::const_))
           .def(float() + nb::self)
           .def(nb::self + nb::self)
 
           .def("__isub__",
-               nb::overload_cast<Real>(&RealVect::operator-=))
+               nb::overload_cast<Real>(&RealVect::operator-=), nb::rv_policy::none)
           .def("__isub__",
-               nb::overload_cast<const RealVect&>(&RealVect::operator-=))
+               nb::overload_cast<const RealVect&>(&RealVect::operator-=), nb::rv_policy::none)
           .def(float() - nb::self)
           .def(nb::self - nb::self)
           .def("__sub__",
                nb::overload_cast<Real>(&RealVect::operator-, nb::const_))
 
           .def("__imul__",
-               nb::overload_cast<Real>(&RealVect::operator*=))
+               nb::overload_cast<Real>(&RealVect::operator*=), nb::rv_policy::none)
           .def("__imul__",
-               nb::overload_cast<const RealVect&>(&RealVect::operator*=))
+               nb::overload_cast<const RealVect&>(&RealVect::operator*=), nb::rv_policy::none)
           .def(float() * nb::self)
           .def(nb::self * nb::self)
           .def("dotProduct", &RealVect::dotProduct, "Return dot product of this vector with another")
@@ -109,13 +109,13 @@ void init_RealVect(nb::module_ &m) {
           .def(float() / nb::self)
           .def(nb::self / nb::self)
 
-          .def("scale", &RealVect::scale, "Multiplify each component of this vector by a scalar")
+          .def("scale", &RealVect::scale, nb::rv_policy::none, "Multiplify each component of this vector by a scalar")
           .def("floor", &RealVect::floor, "Return an ``IntVect`` whose components are the std::floor of the vector components")
           .def("ceil", &RealVect::ceil, "Return an ``IntVect`` whose components are the std::ceil of the vector components")
           .def("round", &RealVect::round, "Return an ``IntVect`` whose components are the std::round of the vector components")
 
-          .def("min", &RealVect::min, "Replace vector with the component-wise minima of this vector and another")
-          .def("max", &RealVect::max, "Replace vector with the component-wise maxima of this vector and another")
+          .def("min", &RealVect::min, nb::rv_policy::none, "Replace vector with the component-wise minima of this vector and another")
+          .def("max", &RealVect::max, nb::rv_policy::none, "Replace vector with the component-wise maxima of this vector and another")
           // ------ UNARY:----
           .def(+nb::self)
           .def(-nb::self)

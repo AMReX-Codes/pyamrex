@@ -237,6 +237,27 @@ function(pyamrex_enable_IPO all_targets_list)
 endfunction()
 
 
+# Enable interprocedural optimization (IPO) where it is useful by default:
+# in optimized builds of host code and if the compiler supports it.
+#
+# Not used with CUDA, because this would enable device LTO.
+#
+function(pyamrex_enable_IPO_default tgt)
+    if(AMReX_GPU_BACKEND STREQUAL CUDA)
+        return()
+    endif()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT is_IPO_available LANGUAGES CXX)
+    if(is_IPO_available)
+        set_target_properties(${tgt} PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE ON
+            INTERPROCEDURAL_OPTIMIZATION_MINSIZEREL ON)
+    else()
+        message(STATUS "Interprocedural optimization is not available")
+    endif()
+endfunction()
+
+
 # Set an MPI_TEST_EXE variable for test runs which runs num_ranks
 # ranks. On some systems, you might need to use the a specific
 # mpiexec wrapper, e.g. on Summit (ORNL) pass the hint

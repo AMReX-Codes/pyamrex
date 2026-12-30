@@ -179,8 +179,8 @@ namespace pyAMReX::dlpack
      * @param copied    the data is a fresh copy solely owned by the consumer
      * @param free_data deallocates the copied data buffer (empty if none)
      */
-    py::capsule make_dlpack_capsule (
-        py::object producer,
+    nb::capsule make_dlpack_capsule (
+        nb::object producer,
         DLPackInfo info,
         bool versioned,
         bool copied = false,
@@ -196,13 +196,13 @@ namespace pyAMReX::dlpack
      *
      * https://dmlc.github.io/dlpack/latest/python_spec.html
      */
-    py::capsule dlpack_export (
-        py::object producer,
+    nb::capsule dlpack_export (
+        nb::object producer,
         DLPackInfo info,
-        py::object const& stream,
-        py::object const& max_version,
-        py::object const& dl_device,
-        py::object const& copy
+        nb::object const& stream,
+        nb::object const& max_version,
+        nb::object const& dl_device,
+        nb::object const& copy
     );
 
     inline constexpr char const dlpack_doc[] = R"doc(
@@ -259,7 +259,7 @@ namespace pyAMReX::dlpack
         https://dmlc.github.io/dlpack/latest/python_spec.html
         )doc";
 
-    /** Bind __dlpack__ and __dlpack_device__ on a pybind11 class.
+    /** Bind __dlpack__ and __dlpack_device__ on a nanobind class.
      *
      * The class-specific part is reduced to `info_fn`, a callable
      * `DLPackInfo(Class const&)` describing the exported tensor. The
@@ -269,22 +269,22 @@ namespace pyAMReX::dlpack
     template <class PyClass, class InfoFn>
     void add_dlpack (PyClass& cl, InfoFn info_fn)
     {
-        using Class = typename PyClass::type;
+        using Class = typename PyClass::Type;
 
         cl.def("__dlpack__",
-            [info_fn](py::object self, py::object stream, py::object max_version,
-                      py::object dl_device, py::object copy)
+            [info_fn](nb::object self, nb::object stream, nb::object max_version,
+                      nb::object dl_device, nb::object copy)
             {
                 // non-const: writable tensors are mutable views of the data
-                DLPackInfo info = info_fn(py::cast<Class&>(self));
+                DLPackInfo info = info_fn(nb::cast<Class&>(self));
                 return dlpack_export(std::move(self), std::move(info),
                                      stream, max_version, dl_device, copy);
             },
-            py::kw_only(),
-            py::arg("stream") = py::none(),
-            py::arg("max_version") = py::none(),
-            py::arg("dl_device") = py::none(),
-            py::arg("copy") = py::none(),
+            nb::kw_only(),
+            nb::arg("stream") = nb::none(),
+            nb::arg("max_version") = nb::none(),
+            nb::arg("dl_device") = nb::none(),
+            nb::arg("copy") = nb::none(),
             dlpack_doc
         );
 

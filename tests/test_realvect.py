@@ -286,3 +286,17 @@ def test_basis_vector():
                 assert ei[jj] == 1
             else:
                 assert ei[jj] == 0
+
+
+def test_rv_in_place_operators_keep_identity():
+    rv = amr.RealVect(2.0)
+    alias = rv
+
+    rv += 4.0
+    rv -= amr.RealVect(2.0)
+    rv *= 6.0
+    rv /= 3.0
+
+    assert rv is alias
+    assert rv.scale(0.5) is rv
+    assert alias == amr.RealVect(4.0)
