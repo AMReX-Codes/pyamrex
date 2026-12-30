@@ -298,6 +298,122 @@ def test_array4_ignores_unused_strides():
             assert a4[i, j, k] == src[k, j, i]
 
 
+def test_array4_rejects_readonly():
+    """Writes must not reach memory that must not change"""
+
+    class Interface:
+        def __init__(self, x):
+            self.x = x
+            self.__array_interface__ = x.__array_interface__
+
+    x = np.arange(24.0).reshape(2, 3, 4)
+    readonly = x.view()
+    readonly.flags.writeable = False
+    for src in (
+        readonly,
+        memoryview(readonly),
+        Interface(readonly),
+        np.frombuffer(bytes(192), "d").reshape(2, 3, 4),
+        np.broadcast_to(np.arange(4.0), (2, 3, 4)),
+    ):
+        with pytest.raises(ValueError, match="Array4_double_const"):
+            amr.Array4_double(src)
+
+        # read-only views
+        a4 = amr.Array4_double_const(src)
+        for k, j, i in np.ndindex(2, 3, 4):
+            assert a4[i, j, k] == np.asarray(src)[k, j, i]
+
+    # writeable sources work for both
+    assert amr.Array4_double_const(x)[1, 2, 1] == amr.Array4_double(x)[1, 2, 1] == 21
+
+
+def test_array4_rejects_ndim():
+    """Raises for anything but 3D, independent of amrex.throw_exception"""
+    for shape in ((), (4,), (3, 4), (1, 2, 3, 4), (3, 0)):
+        with pytest.raises(ValueError, match=f"{len(shape)}D"):
+            amr.Array4_double(np.ones(shape))
+
+    # an Array4 is 4D
+    a4 = amr.Array4_double(np.ones((2, 3, 4)))
+    with pytest.raises(ValueError, match="4D"):
+        amr.Array4_double_const(a4)
+
+
+def test_array4_zero_size():
+    """An empty Array4 does not show elements that do not exist"""
+    for shape in ((0, 3, 4), (2, 0, 4), (2, 3, 0), (0, 0, 0)):
+        for order in ("C", "F"):
+            a4 = amr.Array4_double(np.ones(shape, order=order))
+            assert a4.size == 0
+            assert np.array(a4, copy=False).shape == (1, *shape)
+            assert np.from_dlpack(a4).shape == (1, *shape)
+            assert a4.to_numpy(copy=True, order="C").shape == (1, *shape)
+
+    # slices
+    x = np.ones((2, 3, 8))
+    for src in (x[:0], x[:, :0, ::2], x[::-1, :, 8:]):
+        a4 = amr.Array4_double(src)
+        assert np.array(a4, copy=False).shape == (1, *src.shape)
+
+    # no memory
+    a4 = amr.Array4_double()
+    assert a4.size == 0
+    assert a4.__array_interface__["shape"] == (0, 0, 0, 0)
+    assert a4.to_numpy(copy=True).size == 0
+
+
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="Requires 64-bit addressing")
+def test_array4_rejects_large_extents():
+    """AMReX indices are int. Not accessed: this memory does not exist"""
+    int_max = np.iinfo(np.intc).max
+    x = np.ones((1, 1, 1))
+    for axis in range(3):
+        shape = [1, 1, 1]
+        for extent in (int_max + 1, 2 * (int_max + 1) + 4):
+            shape[axis] = extent
+            src = np.lib.stride_tricks.as_strided(x, shape=shape, strides=(8, 8, 8))
+            with pytest.raises(ValueError, match=str(int_max)):
+                amr.Array4_double(src)
+
+        shape[axis] = int_max
+        src = np.lib.stride_tricks.as_strided(x, shape=shape, strides=(8, 8, 8))
+        assert amr.Array4_double(src).size == int_max
+
+
+def test_array4_to_host_strides():
+    """Copies the elements that the Array4 shows, however they are stored"""
+    x = np.arange(6.0 * 6.0 * 8.0).reshape(6, 6, 8)
+    for src in (
+        x,
+        x[:, ::2, :],
+        x[:, ::-1, :],
+        x[::-1],
+        x[::2, 1:4, 2:5],
+        x[:, :, 3:4],
+        x[2:3, :, :5],
+        x[:, 1:2, :],
+    ):
+        a4 = amr.Array4_double(src)
+        # C-contiguous, z,y,x
+        for dst in (a4.to_host(), a4.to_numpy(copy=True, order="C")):
+            np.testing.assert_array_equal(dst[0], src)
+            assert dst.flags.c_contiguous and dst.flags.owndata
+            assert not np.shares_memory(dst, x)
+        # F-contiguous, x,y,z
+        dst = a4.to_numpy(copy=True)
+        np.testing.assert_array_equal(dst[..., 0], src.T)
+        assert dst.flags.f_contiguous
+
+    # a range of components
+    mem = amr.BaseFab_Real(amr.Box((0, 0, 0), (3, 2, 1)), 3, amr.The_Pinned_Arena())
+    view = np.array(mem, copy=False)
+    view[...] = np.arange(view.size).reshape(view.shape)
+    a4 = mem.array()
+    np.testing.assert_array_equal(a4.to_host(), view)
+    np.testing.assert_array_equal(type(a4)(a4, 1, 2).to_host(), view[1:])
+
+
 def test_array4_type_hint():
     """Signatures and stubs name the element type of a source"""
     assert "ArrayLike, numpy.float64]" in amr.Array4_double.__init__.__doc__
