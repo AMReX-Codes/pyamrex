@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import numpy as np
+import pytest
 
 import amrex.space3d as amr
 
@@ -50,6 +51,61 @@ def test_aos_push_pop():
     aos.pop_back()
     assert aos.numParticles() == aos.numRealParticles() == 1
     assert aos.numTotalParticles() == 6
+
+
+def test_aos_index():
+    """Same index rules as for a list"""
+    aos = amr.ArrayOfStructs_2_1_pinned()
+    with pytest.raises(IndexError):
+        aos[0]
+
+    for value in (1, 2, 3):
+        p = amr.Particle_2_1()
+        p.set_idata([value])
+        aos.push_back(p)
+
+    assert [aos[i].get_idata()[0] for i in (0, 1, 2, -1, -3)] == [1, 2, 3, 3, 1]
+    aos[-1] = aos[0]
+    for i in (3, 1000, -4):
+        with pytest.raises(IndexError, match="out of range"):
+            aos[i]
+        with pytest.raises(IndexError, match="out of range"):
+            aos[i] = aos[0]
+
+    # Python iterates until it gets an IndexError
+    assert [p.get_idata()[0] for p in aos] == [1, 2, 1]
+
+
+def test_aos_numpy_layout():
+    """The fields of the NumPy array are at the offsets that the compiler uses"""
+    aos = amr.ArrayOfStructs_2_1_pinned()
+    for i in range(3):
+        p = amr.Particle_2_1()
+        p.set_rdata([1.5 + i, 2.5 + i])
+        p.set_idata([3 + i])
+        aos.push_back(p)
+
+    view = np.array(aos, copy=False)
+    amr.pack_ids(view["idcpu"], np.array([7, 8, 9]))
+    amr.pack_cpus(view["idcpu"], np.array([4, 5, 6]))
+    for i in range(3):
+        assert (aos[i].id(), aos[i].cpu()) == (7 + i, 4 + i)
+        # no other member changed
+        assert aos[i].get_rdata() == [1.5 + i, 2.5 + i]
+        assert aos[i].get_idata() == [3 + i]
+        assert (view["rdata_0"][i], view["rdata_1"][i]) == (1.5 + i, 2.5 + i)
+        assert view["idata_0"][i] == 3 + i
+
+
+def test_particle_id_large():
+    """Ids have 39 bits"""
+    aos = amr.ArrayOfStructs_2_1_pinned()
+    aos.push_back(amr.Particle_2_1())
+    idcpu = np.array(aos, copy=False)["idcpu"]
+    max_id = min(2**39 - 1, np.iinfo(amr.unpack_ids(np.uint64([0])).dtype).max)
+    for value in (1, -1, 2**31 - 1, max_id, -max_id):
+        amr.pack_ids(idcpu, np.array([value]))
+        assert aos[0].id() == amr.unpack_ids(idcpu)[0] == value
 
 
 def test_aos_getitem_keeps_aos_alive(assert_keeps_python_alive):

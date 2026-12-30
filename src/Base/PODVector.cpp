@@ -5,6 +5,7 @@
  */
 #include "pyAMReX.H"
 
+#include "Base/CheckedIndex.H"
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_PODVector.H>
@@ -66,26 +67,11 @@ namespace
         }
     }
 
-    template <class PODVector_type>
-    std::size_t
-    checked_index(PODVector_type const & podvector, int const v)
-    {
-        auto index = static_cast<std::ptrdiff_t>(v);
-        auto const size = static_cast<std::ptrdiff_t>(podvector.size());
-        if (index < 0) {
-            index += size;
-        }
-        if (index < 0 || index >= size) {
-            throw py::index_error("PODVector index out of range");
-        }
-        return static_cast<std::size_t>(index);
-    }
-
     template <class T, class Allocator>
     T
     get_item(PODVector<T, Allocator> const & podvector, int const v)
     {
-        auto const index = checked_index(podvector, v);
+        auto const index = pyAMReX::checked_index(v, podvector.size(), "PODVector");
 #ifdef AMREX_USE_GPU
         if (!is_host_accessible(podvector)) {
             T value;
@@ -106,7 +92,7 @@ namespace
     void
     set_item(PODVector<T, Allocator> & podvector, int const v, T const value)
     {
-        auto const index = checked_index(podvector, v);
+        auto const index = pyAMReX::checked_index(v, podvector.size(), "PODVector");
 #ifdef AMREX_USE_GPU
         if (!is_host_accessible(podvector)) {
             Gpu::copyAsync(
@@ -143,9 +129,9 @@ namespace
 
     /** Copy a host (NumPy) array into ``podvector[offset:offset+len(arr)]``.
      *
-     * The source array is normalized on the host by pybind11
-     * (``c_style | forcecast``): a non-contiguous or differently-typed input
-     * is staged into a contiguous, ``T``-typed temporary before the copy.
+     * The source array is normalized on the host by NumPy: a non-contiguous,
+     * misaligned or differently-typed input is staged into a contiguous,
+     * aligned, ``T``-typed temporary before the copy.
      * The destination is filled with a single contiguous transfer: a host
      * copy for host-accessible allocators, or
      * ``Gpu::copyAsync(hostToDevice, ...)`` for device memory.  This keeps
@@ -155,7 +141,7 @@ namespace
     void
     copy_from_numpy(
         PODVector<T, Allocator> & podvector,
-        py::array_t<T, py::array::c_style | py::array::forcecast> const & arr,
+        pyAMReX::aligned_array_t<T, py::array::c_style> const & arr,
         py::ssize_t const signed_offset)
     {
         auto const buf = arr.request();
@@ -194,7 +180,7 @@ namespace
      */
     template <class T, class Allocator>
     PODVector<T, Allocator>
-    from_numpy(py::array_t<T, py::array::c_style | py::array::forcecast> const & arr)
+    from_numpy(pyAMReX::aligned_array_t<T, py::array::c_style> const & arr)
     {
         auto const buf = arr.request();
         if (buf.ndim != 1) {

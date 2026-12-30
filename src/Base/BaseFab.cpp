@@ -71,8 +71,9 @@ namespace
 
             .def("small_end", &BaseFab<T>::smallEnd )
             .def("big_end", &BaseFab<T>::bigEnd )
-            .def("lo_vect", &BaseFab<T>::loVect )
-            .def("hi_vect", &BaseFab<T>::hiVect )
+            // note: loVect and hiVect return int const*, which pybind11 casts to a single int
+            .def("lo_vect", &BaseFab<T>::smallEnd )
+            .def("hi_vect", &BaseFab<T>::bigEnd )
 
             // contains
             // prefetchToHost

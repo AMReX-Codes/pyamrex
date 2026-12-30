@@ -16,6 +16,17 @@ def test_basefab():
     bf = amr.BaseFab_Real()  # noqa
 
 
+def test_basefab_bounds():
+    """All directions, as for a Box"""
+    box = amr.Box((-1, 2, 3), (4, 5, 6))
+    for fab in (
+        amr.BaseFab_Real(box, 1, amr.The_Arena()),
+        amr.FArrayBox(box, 1, amr.The_Arena()),
+    ):
+        assert fab.lo_vect() == fab.small_end() == box.lo_vect == amr.IntVect(-1, 2, 3)
+        assert fab.hi_vect() == fab.big_end() == box.hi_vect == amr.IntVect(4, 5, 6)
+
+
 def test_basefab_to_host():
     box = amr.Box((0, 0, 0), (127, 127, 127))
     bf = amr.BaseFab_Real(box, 2, amr.The_Arena())

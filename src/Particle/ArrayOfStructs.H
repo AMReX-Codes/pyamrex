@@ -7,10 +7,15 @@
 
 #include "pyAMReX.H"
 
+#include "Base/CheckedIndex.H"
+
 #include <AMReX_ArrayOfStructs.H>
 #include <AMReX_GpuAllocators.H>
+#include <AMReX_Particle.H>
 
+#include <cstddef>
 #include <sstream>
+#include <string>
 
 
 namespace
@@ -46,7 +51,7 @@ namespace
 
         /* Note AMReX_Particle.H:
          * struct alignas(sizeof(double)) Particle ...
-         *   aligns the ParticleBase member (pads the end if needed).
+         *   aligns the ParticleBase base class (pads the end if needed).
          * in
          * struct ParticleBase
          * {
@@ -61,11 +66,14 @@ namespace
                 descr.append(py::make_tuple("rdata_"+std::to_string(ii),pyAMReX::array_typestr<RealType>()));
             }
         }
-#ifdef AMREX_SINGLE_PRECISION_PARTICLES
-        if constexpr ((AMREX_SPACEDIM + ParticleType::NReal) % 2 != 0) {  // alignas
-            descr.append(py::make_tuple("", "|V4"));  // empty space due to alignment
+        // Empty space due to the alignment of idcpu. The compiler decides if there is any,
+        // e.g., in single precision and 3D: 4 bytes on x86-64, but none on 32-bit x86 Linux.
+        using BaseType = ParticleBase<RealType, ParticleType::NReal, ParticleType::NInt>;
+        constexpr std::size_t end_of_reals = sizeof(RealType) * (AMREX_SPACEDIM + ParticleType::NReal);
+        constexpr std::size_t padding = offsetof(BaseType, m_idcpu) - end_of_reals;
+        if constexpr (padding > 0) {
+            descr.append(py::make_tuple("", "|V" + std::to_string(padding)));
         }
-#endif
         descr.append(py::make_tuple("idcpu", pyAMReX::array_typestr<uint64_t>()) );
         if constexpr (ParticleType::NInt > 0) {
             for(int ii=0; ii < ParticleType::NInt; ++ii) {
@@ -146,9 +154,12 @@ void make_ArrayOfStructs(py::module &m, std::string allocstr)
         // struct-of-arrays (SoA) data for DLPack exchange instead.
 
         .def("test_sizes", [](){ })
-        .def("__setitem__", [](AOSType &aos, int const v,  const ParticleType& p){ aos[v] = p; })
-        .def("__getitem__", [](AOSType &aos, int const v) -> ParticleType& { return aos[v]; },
-             py::return_value_policy::reference_internal)
+        .def("__setitem__", [](AOSType &aos, int const v,  const ParticleType& p){
+            aos[pyAMReX::checked_index(v, aos.size(), "ArrayOfStructs")] = p;
+        })
+        .def("__getitem__", [](AOSType &aos, int const v) -> ParticleType& {
+            return aos[pyAMReX::checked_index(v, aos.size(), "ArrayOfStructs")];
+        }, py::return_value_policy::reference_internal)
 
         .def("to_host", [](AOSType const & aos) {
             ArrayOfStructs<T_ParticleType, amrex::PinnedArenaAllocator> h_data;

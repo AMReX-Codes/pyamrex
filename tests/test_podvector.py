@@ -121,6 +121,19 @@ def test_from_numpy_normalizes_input():
     np.testing.assert_array_equal(result2, np.array([4.0, 5.0, 6.0], result2.dtype))
 
 
+def test_from_numpy_misaligned():
+    """Copies the same values as from an aligned source"""
+    x = np.arange(5, dtype=np.uint64)
+    misaligned = np.frombuffer(bytearray(5 * 8 + 1), np.uint64, offset=1)
+    misaligned[:] = x
+    assert not misaligned.flags.aligned
+
+    podv = amr.PODVector_uint64_pinned.from_numpy(misaligned)
+    np.testing.assert_array_equal(np.array(podv, copy=False), x)
+    podv.copy_from_numpy(misaligned[1:], 0)
+    np.testing.assert_array_equal(np.array(podv, copy=False), [1, 2, 3, 4, 4])
+
+
 def test_to_device_empty():
     podv = amr.PODVector_int_std()
     device = podv.to_device()

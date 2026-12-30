@@ -99,6 +99,37 @@ def test_ptile_access():
     )
 
 
+def test_ptile_index():
+    """Same index rules as for a list"""
+    empty = amr.ParticleTileData_2_1_3_1()
+    with pytest.raises(IndexError):
+        empty[0]
+
+    pt = amr.ParticleTile_2_1_3_1_pinned()
+    for value in (1, 2, 3):
+        sp = amr.Particle_5_2()
+        sp.set_idata([value, 0])
+        pt.push_back(sp)
+    td = pt.get_particle_tile_data()
+
+    sp = amr.Particle_5_2()
+    for data in (pt, td):
+        assert [data[i].get_idata()[0] for i in (0, 1, 2, -1, -3)] == [1, 2, 3, 3, 1]
+        for i in (3, 1000, -4):
+            with pytest.raises(IndexError, match="out of range"):
+                data[i]
+            with pytest.raises(IndexError, match="out of range"):
+                data[i] = sp
+        # Python iterates until it gets an IndexError
+        assert len([p for p in data]) == 3
+
+    assert td.get_super_particle(-1).get_idata()[0] == 3
+    with pytest.raises(IndexError, match="out of range"):
+        td.get_super_particle(3)
+    with pytest.raises(IndexError, match="out of range"):
+        td.set_super_particle(sp, 3)
+
+
 def test_ptile_soa():
     pt = (
         amr.ParticleTile_2_1_3_1_managed()
