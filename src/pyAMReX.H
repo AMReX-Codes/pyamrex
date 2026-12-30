@@ -57,6 +57,19 @@ namespace pyAMReX
     using aligned_array_t = py::array_t<T, ExtraFlags |
         static_cast<int>(py::array::forcecast) | static_cast<int>(py::detail::npy_api::NPY_ARRAY_ALIGNED_)>;
 
+    /** Whether nothing but this variable refers to the memory of an array
+     *
+     * True for the array that NumPy creates if it needs to convert a source, e.g., a
+     * list or an array of another type. Writes to it do not reach the source.
+     *
+     * This is best effort: it relies on CPython reference counts and misses a temporary
+     * that an __array__ method wraps in a view or subclass.
+     */
+    inline bool is_temporary (py::array const & arr)
+    {
+        return arr.owndata() && arr.ref_count() == 1;
+    }
+
     /** Any Python object, but documented as an array-like of type T
      *
      * For functions that need the object that the caller passed and not only the

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import ctypes
+
 import numpy as np
 import pytest
 
@@ -259,6 +261,80 @@ def test_ptile_pack_strides():
     amr.pack_cpus(idcpu, cpus[::-1])
     np.testing.assert_array_equal(amr.unpack_ids(idcpu), ids)
     np.testing.assert_array_equal(amr.unpack_cpus(idcpu), cpus[::-1])
+
+
+def test_ptile_pack_misaligned():
+    """Writes to misaligned targets, e.g., a field of a packed record"""
+    ids = np.array([1, -2, 3], dtype=np.int64)
+    cpus = np.array([4, 5, 6], dtype=np.int32)
+    packed = np.zeros(3, dtype=[("a", "u1"), ("idcpu", "u8"), ("b", "u1")])
+    packed["a"] = packed["b"] = 7
+    idcpu = packed["idcpu"]
+    assert idcpu.strides == (10,)
+
+    amr.pack_ids(idcpu, ids)
+    amr.pack_cpus(idcpu, cpus)
+    np.testing.assert_array_equal(amr.unpack_ids(idcpu.copy()), ids)
+    np.testing.assert_array_equal(amr.unpack_cpus(idcpu.copy()), cpus)
+    assert np.all(packed["a"] == 7) and np.all(packed["b"] == 7)
+
+
+def test_ptile_pack_targets():
+    """Writes always reach the object that was passed"""
+    ids = np.array([1, 2, 3], dtype=np.int64)
+    cpus = np.array([4, 5, 6], dtype=np.int32)
+
+    # objects that share their memory
+    pod = amr.PODVector_uint64_pinned(3)
+    data = np.zeros(3, dtype=np.uint64)
+    for target in (pod, (ctypes.c_uint64 * 3)(), memoryview(data)):
+        np.array(target, copy=False)[:] = 0
+        amr.pack_ids(target, ids)
+        amr.pack_cpus(target, cpus)
+        idcpu = np.array(target, copy=False)
+        np.testing.assert_array_equal(amr.unpack_ids(idcpu), ids)
+        np.testing.assert_array_equal(amr.unpack_cpus(idcpu), cpus)
+
+    # objects that need a copy
+    for target in (
+        [0, 0, 0],
+        np.zeros(3, dtype=np.int64),
+        np.zeros(3, dtype=np.uint32),
+        np.zeros(3, dtype=np.float64),
+        np.zeros(3, dtype=np.dtype(np.uint64).newbyteorder()),
+    ):
+        with pytest.raises(TypeError, match="uint64"):
+            amr.pack_ids(target, ids)
+        with pytest.raises(TypeError, match="uint64"):
+            amr.pack_cpus(target, cpus)
+        assert not np.any(target)
+
+
+def test_ptile_pack_range():
+    """Values that do not fit must not change other parts of an idcpu"""
+    max_id = min(2**39 - 1, np.iinfo(amr.unpack_ids(np.uint64([0])).dtype).max)
+    max_cpu = 2**24 - 1
+    idcpu = np.zeros(3, dtype=np.uint64)
+
+    ids = [max_id, -max_id, 0]
+    cpus = [max_cpu, 0, 1]
+    amr.pack_ids(idcpu, ids)
+    amr.pack_cpus(idcpu, cpus)
+    before = idcpu.copy()
+    np.testing.assert_array_equal(amr.unpack_ids(idcpu), ids)
+    np.testing.assert_array_equal(amr.unpack_cpus(idcpu), cpus)
+
+    int64 = np.iinfo(np.int64)
+    for bad in (max_id + 1, -max_id - 1, int64.min, int64.max):
+        with pytest.raises(ValueError, match=f"pack_ids: value {bad} at index 1 "):
+            amr.pack_ids(idcpu, np.array([1, bad, 3], dtype=np.int64))
+    # also not if they would fit after a conversion to int
+    for bad in (max_cpu + 1, -1, 2**32 + 5, int64.min, int64.max):
+        with pytest.raises(ValueError, match=f"pack_cpus: value {bad} at index 1 "):
+            amr.pack_cpus(idcpu, np.array([1, bad, 3], dtype=np.int64))
+
+    # nothing was written
+    np.testing.assert_array_equal(idcpu, before)
 
 
 def test_ptile_pack_readonly():

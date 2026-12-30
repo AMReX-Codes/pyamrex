@@ -155,11 +155,9 @@ namespace pyAMReX
 
             /* init from a numpy or other buffer protocol array: non-owning view
              *
-             * NumPy normalizes a source to an aligned array of type T. If that array
-             * owns its data and nothing else references it, then it is a temporary
-             * that writes would not reach, e.g., a converted copy, so we reject it.
-             * This check is best effort: it relies on CPython reference counts and
-             * misses a temporary that an __array__ method wraps in a view or subclass.
+             * NumPy normalizes a source to an aligned array of type T. We reject it if
+             * that is a temporary that writes would not reach, e.g., a converted copy.
+             * This check is best effort, see is_temporary.
              *
              * Either object can be the only owner of the memory: an __array__ method
              * can return a view without a reference to the source, and an
@@ -173,7 +171,7 @@ namespace pyAMReX
             .def("__init__", [array_name](py::detail::value_and_holder & v_h, pyAMReX::array_like<T> const & src) {
                 // on failure, this raises the error from the source
                 pyAMReX::aligned_array_t<T> arr(src);
-                if (arr.owndata() && arr.ref_count() == 1)
+                if (pyAMReX::is_temporary(arr))
                     throw py::type_error("Array4 is a non-owning view, but this source cannot be "
                         "viewed as '" + pyAMReX::array_typestr<T_no_cv>() + "' without a temporary. "
                         "Copy it first, e.g., with numpy.array(source, dtype=..., order='C').");
