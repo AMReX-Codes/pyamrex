@@ -88,6 +88,13 @@ def test_smallmatrix_numpy_round_trip():
         for j in range(1, 7):
             assert same[i, j] == m[i, j] == (j - 1) * 3 + (i - 1)
 
+    # vectors
+    for SV in (amr.SmallMatrix_6x1_F_SI1_double, amr.SmallMatrix_1x6_F_SI1_double):
+        v = SV(np.arange(6.0))
+        same = SV(v.to_numpy().ravel())
+        for i in range(1, 7):
+            assert same[i] == v[i] == i - 1
+
 
 def test_smallvector_strided_source():
     """Copies the elements that the source shows, however they are stored"""

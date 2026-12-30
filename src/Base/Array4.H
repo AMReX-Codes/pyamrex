@@ -98,8 +98,7 @@ namespace pyAMReX
         info.device = dlpack::detect_device_from_pointer(a4.dataPtr(),
                                                          &info.host_accessible);
         info.dtype = dlpack::get_dlpack_dtype<T_no_cv>();
-        // F->C index conversion here, as in array_interface above;
-        // DLPack (unlike the buffer protocol) expects true zero extents
+        // F->C index conversion here, as in array_interface above
         info.shape = {
             std::int64_t(a4.end[3] <= a4.begin[3] ? 0 : a4.end[3]-a4.begin[3]),
             std::int64_t(a4.end[2] <= a4.begin[2] ? 0 : a4.end[2]-a4.begin[2]),

@@ -259,7 +259,12 @@ namespace
 
                 return sm;
             }),
-            "Copy from an array, e.g., a NumPy array.\n\n"
+            (SM::column_size == 1 || SM::row_size == 1) ?
+            "Copy from a 1D array, e.g., a NumPy array.\n\n"
+            "to_numpy() returns a 2D array, which must be flattened first, e.g., "
+            "SmallMatrix(v.to_numpy().ravel())."
+            :
+            "Copy from a 2D array, e.g., a NumPy array.\n\n"
             "Reads the elements of the source in C index order, whatever its memory layout is, and "
             "fills this matrix in its own storage order. With order \"F\", element (row, column) "
             "is thus source[column, row], for a source of shape (columns, rows).\n\n"

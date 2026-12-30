@@ -75,6 +75,25 @@ def test_fab_array4_strides(fab_type):
         assert np.array(fab_type(arr), copy=False).size == 0
 
 
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="Requires 64-bit addressing")
+@pytest.mark.parametrize("fab_type", [amr.BaseFab_Real, amr.FArrayBox])
+@pytest.mark.parametrize("nz", [1, 2])
+def test_fab_array4_repeated_elements(fab_type, nz):
+    """Raises for a small source that looks like more than 2**31 elements
+
+    AMReX uses 32-bit indices in GPU builds, unless AMReX_ARRAY4_64BIT_INDEX is ON.
+    """
+    single = amr.Config.precision == "SINGLE"
+    Array4_const = amr.Array4_float_const if single else amr.Array4_double_const
+    row = np.ones(50000, dtype=np.float32 if single else np.float64)
+
+    arr = Array4_const(np.broadcast_to(row, (nz, 50000, 50000)))
+    with pytest.raises(ValueError, match="contiguous"):
+        fab_type(arr)
+    with pytest.raises(ValueError, match="contiguous"):
+        fab_type(arr, amr.IndexType.cell_type())
+
+
 @pytest.mark.parametrize("dim", [1, 2])
 def test_fab_array4_extents(dim):
     """A 1D or 2D fab cannot view an Array4 with more elements along k (and j)
@@ -96,10 +115,10 @@ def test_fab_array4_extents(dim):
         dtype = np.float32 if single else np.float64
 
         for fab_type in (amr.BaseFab_Real, amr.FArrayBox):
-            # dropped elements, or elements that do not exist
-            shapes = [(2, 3, 4), (2, 1, 4), (0, 3, 4), (0, 1, 4)]
+            # dropped elements, elements that do not exist, or no elements but other extents
+            shapes = [(2, 3, 4), (2, 1, 4), (0, 3, 4), (0, 1, 4), (2, 0, 4), (2, 3, 0)]
             if {dim} == 1:
-                shapes += [(1, 3, 4), (1, 0, 4)]
+                shapes += [(1, 3, 4), (1, 0, 4), (1, 3, 0)]
             for shape in shapes:
                 arr = Array4(np.ones(shape, dtype))
                 for args in ((arr,), (arr, amr.IndexType.cell_type())):
@@ -119,6 +138,8 @@ def test_fab_array4_extents(dim):
                 assert view.shape == (1, *shape)
                 np.testing.assert_array_equal(view[0], x)
                 assert x.size == 0 or np.shares_memory(view, x)
+
+            assert np.array(fab_type(Array4()), copy=False).size == 0
         print("checked")
     """
     out = subprocess.run(
