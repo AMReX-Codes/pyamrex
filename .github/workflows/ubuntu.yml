@@ -26,7 +26,7 @@ jobs:
       with:
         # Intentionally the oldest supported Python version (python_requires
         # in setup.py); the GNU@14 Debug job covers the newest one.
-        python-version: '3.11'
+        python-version: '3.12'
     - name: Dependencies
       run: |
         .github/workflows/dependencies/dependencies_gcc.sh 11

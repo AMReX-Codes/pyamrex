@@ -41,7 +41,7 @@ jobs:
       with:
         # Intentionally the lowest supported Python version. The committed .pyi
         # stubs are generated here and emitted types are fw compatible.
-        python-version: '3.11'
+        python-version: '3.12'
 
     - name: Dependencies
       run: |

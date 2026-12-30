@@ -54,10 +54,10 @@ If you just want to use CMake to build the project, jump into sections *1. Intro
 pyAMReX depends on the following popular third party software.
 
 - a mature [C++20](https://en.wikipedia.org/wiki/C%2B%2B20) compiler, e.g., GCC 12+, Clang 14, NVCC 12.4, MSVC 19.39 or newer
-- [CMake 3.24.0+](https://cmake.org)
+- [CMake 3.26.0+](https://cmake.org)
 - [AMReX *development*](https://amrex-codes.github.io): we automatically download and compile a copy of AMReX
 - [nanobind](https://github.com/wjakob/nanobind/) 3.1.0+: we automatically download and compile a copy of nanobind ([BSD 3-Clause](https://github.com/wjakob/nanobind/blob/master/LICENSE))
-  - [Python](https://python.org) 3.11+
+  - [Python](https://python.org) 3.12+
   - [Numpy](https://numpy.org) 1.15+
 
 Optional dependencies include:
@@ -89,7 +89,7 @@ brew update
 brew install ccache cmake libomp mpi4py numpy open-mpi python
 ```
 
-Now, `cmake --version` should be at version 3.24.0 or newer.
+Now, `cmake --version` should be at version 3.26.0 or newer.
 
 Or go:
 ```bash

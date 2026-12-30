@@ -4,7 +4,7 @@ string(JSON pyamrex_version GET "${dependencies_data}" version_pyamrex)
 
 # Preamble ####################################################################
 #
-cmake_minimum_required(VERSION 3.25.0)
+cmake_minimum_required(VERSION 3.26.0)
 project(pyAMReX VERSION ${pyamrex_version})
 
 include(${pyAMReX_SOURCE_DIR}/cmake/pyAMReXFunctions.cmake)
@@ -111,7 +111,7 @@ math(EXPR list_last "${list_len} - 1")
 list(GET AMReX_SPACEDIM ${list_last} AMReX_SPACEDIM_LAST)
 
 # Python
-find_package(Python 3.10.0 COMPONENTS Interpreter Development.Module REQUIRED)
+find_package(Python 3.12 COMPONENTS Interpreter Development.Module REQUIRED)
 
 # default installation directories: Python
 pyamrex_set_default_install_dirs_python()

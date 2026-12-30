@@ -7,11 +7,11 @@ pyAMReX depends on the following popular third party software.
 Please see installation instructions below.
 
 - a mature `C++20 <https://en.wikipedia.org/wiki/C%2B%2B20>`__ compiler, e.g., GCC 12+, Clang 14, NVCC 12.4, MSVC 19.39 or newer
-- `CMake 3.25.0+ <https://cmake.org>`__
+- `CMake 3.26.0+ <https://cmake.org>`__
 - `Git 2.18+ <https://git-scm.com>`__
 - `AMReX <https://amrex-codes.github.io>`__: we automatically download and compile a copy
 - `nanobind 3.1.0+ <https://github.com/wjakob/nanobind/>`__: we automatically download and compile a copy
-- `Python 3.11+ <https://www.python.org>`__
+- `Python 3.12+ <https://www.python.org>`__
 
   - `numpy 1.15+ <https://numpy.org>`__ (1.23+ for ``numpy.from_dlpack``, 2.1+ for DLPack device requests and read-only views)
   - `typing_extensions 4.12+ <https://pypi.org/project/typing-extensions/>`__ (used in our ``.pyi`` stubs files)

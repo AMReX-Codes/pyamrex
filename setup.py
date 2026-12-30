@@ -71,14 +71,14 @@ class CMakeBuild(build_ext):
             out = subprocess.check_output(["cmake", "--version"])
         except OSError:
             raise RuntimeError(
-                "CMake 3.25.0+ must be installed to build the following "
+                "CMake 3.26.0+ must be installed to build the following "
                 + "extensions: "
                 + ", ".join(e.name for e in self.extensions)
             )
 
         cmake_version = parse(re.search(r"version\s*([\d.]+)", out.decode()).group(1))
-        if cmake_version < parse("3.25.0"):
-            raise RuntimeError("CMake >= 3.25.0 is required")
+        if cmake_version < parse("3.26.0"):
+            raise RuntimeError("CMake >= 3.26.0 is required")
 
         for ext in self.extensions:
             self.build_extension(ext)
@@ -301,7 +301,7 @@ setup(
     ext_modules=cxx_modules,
     cmdclass=cmdclass,
     zip_safe=False,
-    python_requires=">=3.11",
+    python_requires=">=3.12",
     tests_require=["pytest"],
     install_requires=install_requires,
     # cmdclass={'test': PyTest},
@@ -321,7 +321,6 @@ setup(
         "Topic :: Software Development :: Libraries",
         "Programming Language :: C++",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
