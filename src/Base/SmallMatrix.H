@@ -229,8 +229,11 @@ namespace
             .def(py::init<SM const &>())          // copy-init
 
             /* init from a numpy or other buffer protocol array: copy
+             *
+             * This reads the elements of the source in C index order, whatever its strides
+             * are. NumPy makes a contiguous copy first if needed.
              */
-            .def(py::init([](pyAMReX::aligned_array_t<T> & arr)
+            .def(py::init([](pyAMReX::aligned_array_t<T, py::array::c_style> & arr)
             {
                 py::buffer_info buf = arr.request();
 
@@ -243,9 +246,9 @@ namespace
                     throw std::runtime_error("Array size mismatch: Expected " + std::to_string(SM::column_size * SM::row_size) +
                                              " elements, but passed " + std::to_string(buf.size) + " elements.");
 
-                // note: aligned_array_t<T> already ensures the item type and alignment
+                // note: the argument type already ensures the item type, alignment and
+                //       C-contiguous memory
 
-                // TODO: check that strides are either exact or None in buf (e.g., F or C contiguous)
                 // TODO: transpose if SM order is not C?
 
                 auto sm = std::make_unique< SM >();

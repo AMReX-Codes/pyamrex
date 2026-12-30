@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import numpy as np
+import pytest
 
 import amrex.space3d as amr
 
@@ -29,6 +30,39 @@ def test_basefab_array4_constructor_keeps_array4_alive(
     assert_keeps_python_alive(
         arr, lambda: amr.BaseFab_Real(arr, amr.IndexType.cell_type())
     )
+
+
+@pytest.mark.parametrize("fab_type", [amr.BaseFab_Real, amr.FArrayBox])
+def test_fab_array4_strides(fab_type):
+    """A BaseFab has no strides, so it cannot view a strided Array4"""
+    single = amr.Config.precision == "SINGLE"
+    Array4 = amr.Array4_float if single else amr.Array4_double
+    Array4_const = amr.Array4_float_const if single else amr.Array4_double_const
+    index_type = amr.IndexType.cell_type()
+    x = np.arange(24, dtype=np.float32 if single else np.float64).reshape(2, 3, 4)
+
+    # gaps between rows or planes, or reversed
+    for src in (x[:, ::2, :], x[:, :, :3], x[:, :2, :], x[:, ::-1, :], x[::-1]):
+        for arr in (Array4(src), Array4_const(src)):
+            with pytest.raises(ValueError, match="contiguous"):
+                fab_type(arr)
+            with pytest.raises(ValueError, match="contiguous"):
+                fab_type(arr, index_type)
+
+    # contiguous, besides strides that are never used
+    for src in (x, x[1:], x[:1, 1:, :], x[:1, :1, 1:3], x[1:, 2:, :]):
+        for arr in (Array4(src), Array4_const(src)):
+            for fab in (fab_type(arr), fab_type(arr, index_type)):
+                view = np.array(fab, copy=False)
+                assert np.shares_memory(view, x)
+                np.testing.assert_array_equal(view[0], src)
+
+    # a range of components
+    mem = amr.BaseFab_Real(amr.Box((0, 0, 0), (3, 2, 1)), 3, amr.The_Pinned_Arena())
+    view = np.array(mem, copy=False)
+    view[...] = np.arange(view.size).reshape(view.shape)
+    fab = fab_type(Array4(mem.array(), 1, 2))
+    np.testing.assert_array_equal(np.array(fab, copy=False), view[1:])
 
 
 def test_basefab_dlpack(assert_keeps_python_alive):

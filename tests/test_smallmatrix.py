@@ -36,6 +36,47 @@ def test_smallmatrix_misaligned_source():
     np.testing.assert_array_equal(actual.to_numpy(), expected.to_numpy())
 
 
+@pytest.mark.parametrize(
+    "view",
+    [
+        lambda x: x[::2, ::3],
+        lambda x: x[5::-1, 11:5:-1],
+        lambda x: np.asfortranarray(x[:6, :6]),
+        lambda x: x[:6, :6].T,
+        lambda x: np.broadcast_to(x[0, :6], (6, 6)),
+    ],
+    ids=["sliced", "reversed", "F-order", "transposed", "broadcast"],
+)
+def test_smallmatrix_strided_source(view):
+    """Copies the elements that the source shows, however they are stored"""
+    x = view(np.arange(12.0 * 18.0).reshape(12, 18))
+    assert x.shape == (6, 6)
+    assert not x.flags.c_contiguous
+
+    sm = amr.SmallMatrix_6x6_F_SI1_double(x)
+    for i in range(6):
+        for j in range(6):
+            assert sm[i + 1, j + 1] == x[j, i]
+
+
+def test_smallmatrix_strided_source_not_square():
+    """Copies the same values as from a contiguous source"""
+    x = np.arange(36.0).reshape(6, 6)[::2]
+    expected = amr.SmallMatrix_3x6_F_SI1_double(x.copy())
+    actual = amr.SmallMatrix_3x6_F_SI1_double(x)
+    np.testing.assert_array_equal(actual.to_numpy(), expected.to_numpy())
+
+
+def test_smallvector_strided_source():
+    """Copies the elements that the source shows, however they are stored"""
+    x = np.arange(12.0)
+    for src in (x[::2], x[5::-1], np.broadcast_to(x[3], 6)):
+        cv = amr.SmallMatrix_6x1_F_SI1_double(src)
+        rv = amr.SmallMatrix_1x6_F_SI1_double(src)
+        for i in range(6):
+            assert cv[i + 1] == rv[i + 1] == src[i]
+
+
 def test_smallvector():
     cv1 = amr.SmallMatrix_6x1_F_SI1_double()
     rv1 = amr.SmallMatrix_1x6_F_SI1_double()

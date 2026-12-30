@@ -50,9 +50,11 @@ namespace pyAMReX
      * A plain py::array_t<T> passes misaligned arrays through, e.g., from an offset
      * into a buffer or a field of a packed record, and accessing those through a T*
      * is undefined behavior. With this, NumPy makes an aligned copy instead.
+     *
+     * @tparam ExtraFlags further requirements, e.g., py::array::c_style
      */
-    template <typename T>
-    using aligned_array_t = py::array_t<T,
+    template <typename T, int ExtraFlags = 0>
+    using aligned_array_t = py::array_t<T, ExtraFlags |
         static_cast<int>(py::array::forcecast) | static_cast<int>(py::detail::npy_api::NPY_ARRAY_ALIGNED_)>;
 
     /** Any Python object, but documented as an array-like of type T
