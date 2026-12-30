@@ -54,4 +54,26 @@ namespace pyAMReX
     template <typename T>
     using aligned_array_t = py::array_t<T,
         static_cast<int>(py::array::forcecast) | static_cast<int>(py::detail::npy_api::NPY_ARRAY_ALIGNED_)>;
+
+    /** Any Python object, but documented as an array-like of type T
+     *
+     * For functions that need the object that the caller passed and not only the
+     * array that NumPy makes of it. Signatures and type stubs show the same type
+     * as for py::array_t<T>, instead of a plain object.
+     */
+    template <typename T>
+    class array_like : public py::object
+    {
+    public:
+        using py::object::object;
+
+        // for py::isinstance: conversion to an array decides what is valid
+        static bool check_ (py::handle h) { return h.ptr() != nullptr; }
+    };
+}
+
+namespace pybind11::detail
+{
+    template <typename T>
+    struct handle_type_name<pyAMReX::array_like<T>> : handle_type_name<array_t<T>> {};
 }

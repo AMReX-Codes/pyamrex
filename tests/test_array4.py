@@ -277,6 +277,33 @@ def test_array4_rejects_temporaries():
             amr.Array4_double(src)
 
 
+def test_array4_ignores_unused_strides():
+    """The stride of an axis with a single element does not matter"""
+    # planes or rows are padded by a number of bytes that is not a whole element
+    for strides, view in (
+        ((100, 32, 8), np.s_[:1, :, :3]),
+        ((400, 100, 8), np.s_[:, :1, :3]),
+        ((400, 100, 8), np.s_[1:, 2:3, :3]),
+    ):
+        padded = np.ndarray((3, 4, 4), "f8", bytearray(1600), strides=strides)
+        src = padded[view]
+        assert any(s % 8 != 0 for s in src.strides)
+        src[...] = np.arange(src.size).reshape(src.shape)
+
+        a4 = amr.Array4_double(src)
+        dst = np.array(a4, copy=False)
+        assert np.shares_memory(src, dst)
+        np.testing.assert_array_equal(dst[0], src)
+        for k, j, i in np.ndindex(src.shape):
+            assert a4[i, j, k] == src[k, j, i]
+
+
+def test_array4_type_hint():
+    """Signatures and stubs name the element type of a source"""
+    assert "ArrayLike, numpy.float64]" in amr.Array4_double.__init__.__doc__
+    assert "ArrayLike, numpy.float32]" in amr.Array4_float_const.__init__.__doc__
+
+
 def test_array4_rejects_strides():
     """The fastest varying index of an Array4 has unit stride"""
     for src in (

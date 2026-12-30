@@ -168,7 +168,7 @@ namespace pyAMReX
              *
              * Keep this overload last: it matches any argument, so later ones never run.
              */
-            .def("__init__", [](py::detail::value_and_holder & v_h, py::object const & src) {
+            .def("__init__", [](py::detail::value_and_holder & v_h, pyAMReX::array_like<T> const & src) {
                 // on failure, this raises the error from the source
                 pyAMReX::aligned_array_t<T> arr(src);
                 if (arr.owndata() && arr.ref_count() == 1)
@@ -186,10 +186,13 @@ namespace pyAMReX
                 //   We could also add support for 4D numpy arrays, treating the slowest
                 //   varying index as component "n".
 
-                // the i index has unit stride, and all strides are whole elements
+                // the i index has unit stride, and all strides are whole elements;
+                // the stride of an axis with a single element is never used
                 auto const item_size = static_cast<py::ssize_t>(sizeof(T));
-                if ((buf.shape.at(2) > 1 && buf.strides.at(2) != item_size) ||
-                    buf.strides.at(1) % item_size != 0 || buf.strides.at(0) % item_size != 0)
+                auto const uses_stride = [&buf](std::size_t axis) { return buf.shape.at(axis) > 1; };
+                if ((uses_stride(2) && buf.strides.at(2) != item_size) ||
+                    (uses_stride(1) && buf.strides.at(1) % item_size != 0) ||
+                    (uses_stride(0) && buf.strides.at(0) % item_size != 0))
                     throw py::value_error("Array4 is a non-owning view, but it cannot represent "
                         "the strides of this source: the last axis needs a stride of one element "
                         "and the others whole elements. Copy it first, e.g., with "
@@ -214,8 +217,13 @@ namespace pyAMReX
                 //  a4.set_stride<2>(buf.strides.at(0));
                 // Unfortunately, amrex::Array4 does not have a public function for setting
                 // strides. The j and k strides are stored at stride.a[0] and stride.a[1].
-                a4.get()->stride.a[0] = static_cast<Long>(buf.strides.at(1) / item_size);
-                a4.get()->stride.a[1] = static_cast<Long>(buf.strides.at(0) / item_size);
+                // Unused strides are set as if the axis was contiguous.
+                a4.get()->stride.a[0] = uses_stride(1) ?
+                    static_cast<Long>(buf.strides.at(1) / item_size) :
+                    static_cast<Long>(buf.shape.at(2));
+                a4.get()->stride.a[1] = uses_stride(0) ?
+                    static_cast<Long>(buf.strides.at(0) / item_size) :
+                    a4.get()->template get_stride<1>() * static_cast<Long>(buf.shape.at(1));
                 // 3D == no component: stride here should not matter
                 auto const nstride = a4.get()->template get_stride<2>() * (Long)buf.shape.at(0);
                 // Since AMReX-Codes/amrex#6225, the component stride of an Array4 is stored
