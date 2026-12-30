@@ -14,8 +14,8 @@ namespace
 {
     using namespace amrex;
 
-    void pack_ids (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
-                   nb::ndarray<nb::numpy, amrex::Long, nb::ndim<1>> ids)
+    void pack_ids (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>, nb::device::cpu> idcpus,
+                   nb::ndarray<nb::numpy, amrex::Long, nb::ndim<1>, nb::device::cpu> ids)
     {
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
@@ -33,8 +33,8 @@ namespace
         }
     }
 
-    void pack_cpus (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>> idcpus,
-                    nb::ndarray<nb::numpy, int, nb::ndim<1>> cpus)
+    void pack_cpus (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>, nb::device::cpu> idcpus,
+                    nb::ndarray<nb::numpy, int, nb::ndim<1>, nb::device::cpu> cpus)
     {
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
@@ -63,7 +63,7 @@ namespace
     template<typename T, T (*Unpack)(uint64_t)>
     nb::typed<nb::object, nb::ndarray<nb::numpy, T>>
     unpack_array (
-        nb::ndarray<nb::numpy, uint64_t, nb::c_contig> idcpus)
+        nb::ndarray<nb::numpy, uint64_t, nb::c_contig, nb::device::cpu> idcpus)
     {
         nb::list shape;
         for (std::size_t i = 0; i < idcpus.ndim(); ++i)

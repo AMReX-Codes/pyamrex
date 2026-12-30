@@ -197,6 +197,17 @@ def test_array4_views_keep_sources_alive(assert_keeps_python_alive):
 @pytest.mark.skipif(
     amr.Config.gpu_backend != "CUDA", reason="Requires AMReX_GPU_BACKEND=CUDA"
 )
+def test_array4_rejects_device_array():
+    """Array4 elements are accessed on the host."""
+    cp = pytest.importorskip("cupy")
+
+    with pytest.raises(TypeError):
+        amr.Array4_double(cp.ones((2, 3, 4)))
+
+
+@pytest.mark.skipif(
+    amr.Config.gpu_backend != "CUDA", reason="Requires AMReX_GPU_BACKEND=CUDA"
+)
 def test_array4_dlpack_cupy(mfab_device):
     import cupy as cp
 

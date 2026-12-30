@@ -43,6 +43,10 @@ nanobind converts Python arguments more strictly than pybind11: ``bool``
 parameters accept only ``True`` and ``False``. Convert other values, such as
 ``1`` or ``numpy.bool_``, with ``bool(...)`` first.
 
+``nb::ndarray<nb::numpy, ...>`` parameters also accept arrays in GPU memory, such
+as CuPy arrays. Add ``nb::device::cpu`` for functions that access the data on the
+host, so that other arrays raise a ``TypeError``.
+
 References in C++ bindings
 --------------------------
 

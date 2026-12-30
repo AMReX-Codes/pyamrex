@@ -154,7 +154,7 @@ namespace pyAMReX
             /* init from a numpy or other buffer protocol array: non-owning view
              */
             .def("__init__", [](Array4<T> *a4,
-                                nb::ndarray<nb::numpy, T, nb::ndim<3>> arr) {
+                                nb::ndarray<nb::numpy, T, nb::ndim<3>, nb::device::cpu> arr) {
                 // TODO:
                 //   In 2D, Array4 still needs to be accessed with (i,j,k) or (i,j,k,n), with k = 0.
                 //   Likewise in 1D.
