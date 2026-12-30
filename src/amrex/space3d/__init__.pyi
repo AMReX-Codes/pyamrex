@@ -54,14 +54,10 @@ amrex
 
 from __future__ import annotations
 
+import numpy as xp
+
 from amrex._dll import add_windows_dll_directories
-from amrex.extensions.Array4 import register_Array4_extension
-from amrex.extensions.ArrayOfStructs import register_AoS_extension
-from amrex.extensions.MultiFab import register_MultiFab_extension
-from amrex.extensions.ParticleContainer import register_ParticleContainer_extension
-from amrex.extensions.PODVector import register_PODVector_extension
-from amrex.extensions.SmallMatrix import register_SmallMatrix_extension
-from amrex.extensions.StructOfArrays import register_SoA_extension
+from amrex.extensions.ParticleContainer import list_particle_species
 from amrex.space3d.amrex_3d_pybind import (
     AlmostEqual,
     AmrCore,
@@ -115,6 +111,7 @@ from amrex.space3d.amrex_3d_pybind import (
     Dim3,
     Direction,
     DistributionMapping,
+    DLDeviceType,
     EB2_Build,
     EBFArrayBoxFactory,
     EBSupport,
@@ -446,6 +443,7 @@ __all__: list[str] = [
     "Config",
     "CoordSys",
     "CpuBndryFuncFab",
+    "DLDeviceType",
     "DeviceVector_int",
     "DeviceVector_real",
     "DeviceVector_uint64",
@@ -702,8 +700,24 @@ __all__: list[str] = [
     "initialize_when_MPMD",
     "initialized",
     "is_valid",
+    "kDLCPU",
+    "kDLCUDA",
+    "kDLCUDAHost",
+    "kDLCUDAManaged",
+    "kDLExtDev",
+    "kDLHexagon",
+    "kDLMAIA",
+    "kDLMetal",
+    "kDLOneAPI",
+    "kDLOpenCL",
+    "kDLROCM",
+    "kDLROCMHost",
+    "kDLVPI",
+    "kDLVulkan",
+    "kDLWebGPU",
     "lbound",
     "length",
+    "list_particle_species",
     "makeEBFabFactory",
     "make_invalid",
     "make_valid",
@@ -713,13 +727,6 @@ __all__: list[str] = [
     "pack_ids",
     "read_particles",
     "refine",
-    "register_AoS_extension",
-    "register_Array4_extension",
-    "register_MultiFab_extension",
-    "register_PODVector_extension",
-    "register_ParticleContainer_extension",
-    "register_SmallMatrix_extension",
-    "register_SoA_extension",
     "setBC",
     "size",
     "ubound",
@@ -728,6 +735,7 @@ __all__: list[str] = [
     "volume",
     "write_multi_level_plotfile",
     "write_single_level_plotfile",
+    "xp",
 ]
 
 def Print(*args, **kwargs):
@@ -746,7 +754,7 @@ def read_particles(
     """
     Read AMReX particle data from a plotfile/checkpoint into a container.
 
-        See :py:func:`amrex.extensions.ParticleContainer.read_particles` for details.
+    See :py:func:`amrex.extensions.ParticleContainer.read_particles` for details.
 
     """
 
@@ -755,7 +763,22 @@ Geometric: amrex_3d_pybind.GrowthStrategy
 Poisson: amrex_3d_pybind.GrowthStrategy
 __author__: str = "Axel Huebl, Ryan T. Sandberg, Shreyas Ananthan, David P. Grote, Revathi Jambunathan, Edoardo Zoni, Remi Lehe, Andrew Myers, Weiqun Zhang"
 __license__: str = "BSD-3-Clause-LBNL"
-__version__: str = "26.07-54-gaa5b8cc69640"
+__version__: str = "26.12"
 basic: amrex_3d_pybind.EBSupport
 full: amrex_3d_pybind.EBSupport
+kDLCPU: amrex_3d_pybind.DLDeviceType
+kDLCUDA: amrex_3d_pybind.DLDeviceType
+kDLCUDAHost: amrex_3d_pybind.DLDeviceType
+kDLCUDAManaged: amrex_3d_pybind.DLDeviceType
+kDLExtDev: amrex_3d_pybind.DLDeviceType
+kDLHexagon: amrex_3d_pybind.DLDeviceType
+kDLMAIA: amrex_3d_pybind.DLDeviceType
+kDLMetal: amrex_3d_pybind.DLDeviceType
+kDLOneAPI: amrex_3d_pybind.DLDeviceType
+kDLOpenCL: amrex_3d_pybind.DLDeviceType
+kDLROCM: amrex_3d_pybind.DLDeviceType
+kDLROCMHost: amrex_3d_pybind.DLDeviceType
+kDLVPI: amrex_3d_pybind.DLDeviceType
+kDLVulkan: amrex_3d_pybind.DLDeviceType
+kDLWebGPU: amrex_3d_pybind.DLDeviceType
 volume: amrex_3d_pybind.EBSupport

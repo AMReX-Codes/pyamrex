@@ -60,6 +60,7 @@ import typing
 
 import numpy
 import numpy.typing
+import typing_extensions
 
 from . import ParallelDescriptor
 
@@ -116,6 +117,7 @@ __all__: list[str] = [
     "Config",
     "CoordSys",
     "CpuBndryFuncFab",
+    "DLDeviceType",
     "DeviceVector_int",
     "DeviceVector_real",
     "DeviceVector_uint64",
@@ -368,6 +370,21 @@ __all__: list[str] = [
     "initialize_when_MPMD",
     "initialized",
     "is_valid",
+    "kDLCPU",
+    "kDLCUDA",
+    "kDLCUDAHost",
+    "kDLCUDAManaged",
+    "kDLExtDev",
+    "kDLHexagon",
+    "kDLMAIA",
+    "kDLMetal",
+    "kDLOneAPI",
+    "kDLOpenCL",
+    "kDLROCM",
+    "kDLROCMHost",
+    "kDLVPI",
+    "kDLVulkan",
+    "kDLWebGPU",
     "lbound",
     "length",
     "makeEBFabFactory",
@@ -388,6 +405,26 @@ __all__: list[str] = [
     "write_single_level_plotfile",
 ]
 
+class DLDeviceType(enum.IntEnum):
+    kDLCPU: typing.ClassVar[DLDeviceType]
+    kDLCUDA: typing.ClassVar[DLDeviceType]
+    kDLCUDAHost: typing.ClassVar[DLDeviceType]
+    kDLCUDAManaged: typing.ClassVar[DLDeviceType]
+    kDLExtDev: typing.ClassVar[DLDeviceType]
+    kDLHexagon: typing.ClassVar[DLDeviceType]
+    kDLMAIA: typing.ClassVar[DLDeviceType]
+    kDLMetal: typing.ClassVar[DLDeviceType]
+    kDLOneAPI: typing.ClassVar[DLDeviceType]
+    kDLOpenCL: typing.ClassVar[DLDeviceType]
+    kDLROCM: typing.ClassVar[DLDeviceType]
+    kDLROCMHost: typing.ClassVar[DLDeviceType]
+    kDLVPI: typing.ClassVar[DLDeviceType]
+    kDLVulkan: typing.ClassVar[DLDeviceType]
+    kDLWebGPU: typing.ClassVar[DLDeviceType]
+    @classmethod
+    def __new__(cls, value): ...
+    def __format__(self, format_spec): ...
+
 class AMReX:
     @staticmethod
     def empty() -> bool: ...
@@ -399,7 +436,6 @@ class AMReX:
     def top() -> AMReX: ...
 
 class Config:
-    amrex_version: typing.ClassVar[str] = "26.07-54-gaa5b8cc69640"
     gpu_backend = None
     have_eb: typing.ClassVar[bool] = True
     have_gpu: typing.ClassVar[bool] = False
@@ -411,6 +447,11 @@ class Config:
     simd_size: typing.ClassVar[int] = 1
     spacedim: typing.ClassVar[int] = 3
     verbose: typing.ClassVar[int] = 1
+    @staticmethod
+    def to_dict() -> dict:
+        """
+        Return the AMReX build configuration as a dictionary.
+        """
 
 class Arena:
     @staticmethod
@@ -1396,6 +1437,67 @@ class Periodicity:
     def shift_IntVect(self, arg1: IntVect3D) -> list[IntVect3D]: ...
 
 class Array4_float:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> float: ...
     @typing.overload
@@ -1500,6 +1602,39 @@ class Array4_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.float32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -1531,7 +1666,8 @@ class Array4_float:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -1557,7 +1693,7 @@ class Array4_float:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -1572,6 +1708,67 @@ class Array4_float:
     def size(self) -> int: ...
 
 class Array4_double:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> float: ...
     @typing.overload
@@ -1676,6 +1873,39 @@ class Array4_double:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.float64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -1707,7 +1937,8 @@ class Array4_double:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -1733,7 +1964,7 @@ class Array4_double:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -1852,6 +2083,39 @@ class Array4_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -1883,7 +2147,8 @@ class Array4_longdouble:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -1909,7 +2174,7 @@ class Array4_longdouble:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -1924,6 +2189,67 @@ class Array4_longdouble:
     def size(self) -> int: ...
 
 class Array4_float_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> float: ...
     @typing.overload
@@ -2006,6 +2332,39 @@ class Array4_float_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.float32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2037,7 +2396,8 @@ class Array4_float_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2063,7 +2423,7 @@ class Array4_float_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2078,6 +2438,67 @@ class Array4_float_const:
     def size(self) -> int: ...
 
 class Array4_double_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> float: ...
     @typing.overload
@@ -2160,6 +2581,39 @@ class Array4_double_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.float64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2191,7 +2645,8 @@ class Array4_double_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2217,7 +2672,7 @@ class Array4_double_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2316,6 +2771,39 @@ class Array4_longdouble_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2347,7 +2835,8 @@ class Array4_longdouble_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2373,7 +2862,7 @@ class Array4_longdouble_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2388,6 +2877,67 @@ class Array4_longdouble_const:
     def size(self) -> int: ...
 
 class Array4_cfloat:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> complex: ...
     @typing.overload
@@ -2430,7 +2980,10 @@ class Array4_cfloat:
     def __setitem__(
         self,
         arg0: IntVect3D,
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def __setitem__(
@@ -2439,7 +2992,10 @@ class Array4_cfloat:
             collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex],
             "FixedSize(4)",
         ],
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def __setitem__(
@@ -2448,7 +3004,10 @@ class Array4_cfloat:
             collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex],
             "FixedSize(3)",
         ],
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def contains(
@@ -2494,6 +3053,39 @@ class Array4_cfloat:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.complex64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2525,7 +3117,8 @@ class Array4_cfloat:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2551,7 +3144,7 @@ class Array4_cfloat:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2566,6 +3159,67 @@ class Array4_cfloat:
     def size(self) -> int: ...
 
 class Array4_cdouble:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> complex: ...
     @typing.overload
@@ -2608,7 +3262,10 @@ class Array4_cdouble:
     def __setitem__(
         self,
         arg0: IntVect3D,
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def __setitem__(
@@ -2617,7 +3274,10 @@ class Array4_cdouble:
             collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex],
             "FixedSize(4)",
         ],
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def __setitem__(
@@ -2626,7 +3286,10 @@ class Array4_cdouble:
             collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex],
             "FixedSize(3)",
         ],
-        arg1: typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+        arg1: complex
+        | typing.SupportsComplex
+        | typing.SupportsFloat
+        | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def contains(
@@ -2672,6 +3335,39 @@ class Array4_cdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.complex128]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2703,7 +3399,8 @@ class Array4_cdouble:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2729,7 +3426,7 @@ class Array4_cdouble:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2744,6 +3441,67 @@ class Array4_cdouble:
     def size(self) -> int: ...
 
 class Array4_cfloat_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> complex: ...
     @typing.overload
@@ -2782,7 +3540,10 @@ class Array4_cfloat_const:
         self,
         arg0: typing.Annotated[
             numpy.typing.ArrayLike,
-            typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+            complex
+            | typing.SupportsComplex
+            | typing.SupportsFloat
+            | typing.SupportsIndex,
         ],
     ) -> None: ...
     def __repr__(self) -> str: ...
@@ -2830,6 +3591,39 @@ class Array4_cfloat_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.complex64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2861,7 +3655,8 @@ class Array4_cfloat_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -2887,7 +3682,7 @@ class Array4_cfloat_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -2902,6 +3697,67 @@ class Array4_cfloat_const:
     def size(self) -> int: ...
 
 class Array4_cdouble_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> complex: ...
     @typing.overload
@@ -2942,7 +3798,10 @@ class Array4_cdouble_const:
         self,
         arg0: typing.Annotated[
             numpy.typing.ArrayLike,
-            typing.SupportsComplex | typing.SupportsFloat | typing.SupportsIndex,
+            complex
+            | typing.SupportsComplex
+            | typing.SupportsFloat
+            | typing.SupportsIndex,
         ],
     ) -> None: ...
     def __repr__(self) -> str: ...
@@ -2990,6 +3849,39 @@ class Array4_cdouble_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.complex128]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3021,7 +3913,8 @@ class Array4_cdouble_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3047,7 +3940,7 @@ class Array4_cdouble_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3062,6 +3955,67 @@ class Array4_cdouble_const:
     def size(self) -> int: ...
 
 class Array4_short:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -3166,6 +4120,39 @@ class Array4_short:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int16]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3197,7 +4184,8 @@ class Array4_short:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3223,7 +4211,7 @@ class Array4_short:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3238,6 +4226,67 @@ class Array4_short:
     def size(self) -> int: ...
 
 class Array4_int:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -3342,6 +4391,39 @@ class Array4_int:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3373,7 +4455,8 @@ class Array4_int:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3399,7 +4482,7 @@ class Array4_int:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3414,6 +4497,67 @@ class Array4_int:
     def size(self) -> int: ...
 
 class Array4_long:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -3518,6 +4662,39 @@ class Array4_long:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3549,7 +4726,8 @@ class Array4_long:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3575,7 +4753,7 @@ class Array4_long:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3590,6 +4768,67 @@ class Array4_long:
     def size(self) -> int: ...
 
 class Array4_longlong:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -3694,6 +4933,39 @@ class Array4_longlong:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3725,7 +4997,8 @@ class Array4_longlong:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3751,7 +5024,7 @@ class Array4_longlong:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3766,6 +5039,67 @@ class Array4_longlong:
     def size(self) -> int: ...
 
 class Array4_short_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -3848,6 +5182,39 @@ class Array4_short_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int16]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3879,7 +5246,8 @@ class Array4_short_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -3905,7 +5273,7 @@ class Array4_short_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -3920,6 +5288,67 @@ class Array4_short_const:
     def size(self) -> int: ...
 
 class Array4_int_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4002,6 +5431,39 @@ class Array4_int_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4033,7 +5495,8 @@ class Array4_int_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4059,7 +5522,7 @@ class Array4_int_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4074,6 +5537,67 @@ class Array4_int_const:
     def size(self) -> int: ...
 
 class Array4_long_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4156,6 +5680,39 @@ class Array4_long_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4187,7 +5744,8 @@ class Array4_long_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4213,7 +5771,7 @@ class Array4_long_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4228,6 +5786,67 @@ class Array4_long_const:
     def size(self) -> int: ...
 
 class Array4_longlong_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4312,6 +5931,39 @@ class Array4_longlong_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4343,7 +5995,8 @@ class Array4_longlong_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4369,7 +6022,7 @@ class Array4_longlong_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4384,6 +6037,67 @@ class Array4_longlong_const:
     def size(self) -> int: ...
 
 class Array4_ushort:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4488,6 +6202,39 @@ class Array4_ushort:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint16]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4519,7 +6266,8 @@ class Array4_ushort:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4545,7 +6293,7 @@ class Array4_ushort:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4560,6 +6308,67 @@ class Array4_ushort:
     def size(self) -> int: ...
 
 class Array4_uint:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4664,6 +6473,39 @@ class Array4_uint:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4695,7 +6537,8 @@ class Array4_uint:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4721,7 +6564,7 @@ class Array4_uint:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4736,6 +6579,67 @@ class Array4_uint:
     def size(self) -> int: ...
 
 class Array4_ulong:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -4840,6 +6744,39 @@ class Array4_ulong:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4871,7 +6808,8 @@ class Array4_ulong:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -4897,7 +6835,7 @@ class Array4_ulong:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -4912,6 +6850,67 @@ class Array4_ulong:
     def size(self) -> int: ...
 
 class Array4_ulonglong:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -5016,6 +7015,39 @@ class Array4_ulonglong:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5047,7 +7079,8 @@ class Array4_ulonglong:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -5073,7 +7106,7 @@ class Array4_ulonglong:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -5088,6 +7121,67 @@ class Array4_ulonglong:
     def size(self) -> int: ...
 
 class Array4_ushort_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -5170,6 +7264,39 @@ class Array4_ushort_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint16]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5201,7 +7328,8 @@ class Array4_ushort_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -5227,7 +7355,7 @@ class Array4_ushort_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -5242,6 +7370,67 @@ class Array4_ushort_const:
     def size(self) -> int: ...
 
 class Array4_uint_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -5324,6 +7513,39 @@ class Array4_uint_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint32]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5355,7 +7577,8 @@ class Array4_uint_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -5381,7 +7604,7 @@ class Array4_uint_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -5396,6 +7619,67 @@ class Array4_uint_const:
     def size(self) -> int: ...
 
 class Array4_ulong_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -5478,6 +7762,39 @@ class Array4_ulong_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5509,7 +7826,8 @@ class Array4_ulong_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -5535,7 +7853,7 @@ class Array4_ulong_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -5550,6 +7868,67 @@ class Array4_ulong_const:
     def size(self) -> int: ...
 
 class Array4_ulonglong_const:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: IntVect3D) -> int: ...
     @typing.overload
@@ -5634,6 +8013,39 @@ class Array4_ulonglong_const:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into an Array4.
+
+        This includes ngrow guard cells of the box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.Array4_*
+            An Array4 class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp n-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5665,7 +8077,8 @@ class Array4_ulonglong_const:
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into an Array4, depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into an Array4, depending on amr.Config.have_gpu
+        and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -5691,7 +8104,7 @@ class Array4_ulonglong_const:
         Returns
         -------
         xp.array
-            A NumPy or CuPy n-dimensional array.
+            A NumPy, CuPy or dpnp n-dimensional array.
 
         """
     @property
@@ -5713,6 +8126,67 @@ class SmallMatrix_6x6_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_6x6_F_SI1_float
     ) -> SmallMatrix_6x6_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -5796,6 +8270,33 @@ class SmallMatrix_6x6_F_SI1_float:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -5883,6 +8384,67 @@ class SmallMatrix_6x1_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_6x1_F_SI1_float
     ) -> SmallMatrix_6x1_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -6013,6 +8575,33 @@ class SmallMatrix_6x1_F_SI1_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -6096,6 +8685,67 @@ class SmallMatrix_1x6_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_1x6_F_SI1_float
     ) -> SmallMatrix_1x6_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -6226,6 +8876,33 @@ class SmallMatrix_1x6_F_SI1_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -6306,6 +8983,67 @@ class SmallMatrix_6x6_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_6x6_F_SI1_double
     ) -> SmallMatrix_6x6_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -6389,6 +9127,33 @@ class SmallMatrix_6x6_F_SI1_double:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -6476,6 +9241,67 @@ class SmallMatrix_6x1_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_6x1_F_SI1_double
     ) -> SmallMatrix_6x1_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -6606,6 +9432,33 @@ class SmallMatrix_6x1_F_SI1_double:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -6689,6 +9542,67 @@ class SmallMatrix_1x6_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_1x6_F_SI1_double
     ) -> SmallMatrix_1x6_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -6817,6 +9731,33 @@ class SmallMatrix_1x6_F_SI1_double:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -6982,6 +9923,33 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -7199,6 +10167,33 @@ class SmallMatrix_6x1_F_SI1_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -7412,6 +10407,33 @@ class SmallMatrix_1x6_F_SI1_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -7490,6 +10512,67 @@ class SmallMatrix_3x6_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_3x6_F_SI1_float
     ) -> SmallMatrix_3x6_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -7571,6 +10654,33 @@ class SmallMatrix_3x6_F_SI1_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -7649,6 +10759,67 @@ class SmallMatrix_1x3_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_1x3_F_SI1_float
     ) -> SmallMatrix_1x3_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -7730,6 +10901,33 @@ class SmallMatrix_1x3_F_SI1_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -7808,6 +11006,67 @@ class SmallMatrix_6x3_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_6x3_F_SI1_float
     ) -> SmallMatrix_6x3_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -7877,6 +11136,33 @@ class SmallMatrix_6x3_F_SI1_float:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -7957,6 +11243,67 @@ class SmallMatrix_3x1_F_SI1_float:
     def __add__(
         self, arg0: SmallMatrix_3x1_F_SI1_float
     ) -> SmallMatrix_3x1_F_SI1_float: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -8038,6 +11385,33 @@ class SmallMatrix_3x1_F_SI1_float:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -8116,6 +11490,67 @@ class SmallMatrix_3x6_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_3x6_F_SI1_double
     ) -> SmallMatrix_3x6_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -8197,6 +11632,33 @@ class SmallMatrix_3x6_F_SI1_double:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -8275,6 +11737,67 @@ class SmallMatrix_1x3_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_1x3_F_SI1_double
     ) -> SmallMatrix_1x3_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -8356,6 +11879,33 @@ class SmallMatrix_1x3_F_SI1_double:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -8434,6 +11984,67 @@ class SmallMatrix_6x3_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_6x3_F_SI1_double
     ) -> SmallMatrix_6x3_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __getitem__(
         self,
         arg0: typing.Annotated[
@@ -8503,6 +12114,33 @@ class SmallMatrix_6x3_F_SI1_double:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -8583,6 +12221,67 @@ class SmallMatrix_3x1_F_SI1_double:
     def __add__(
         self, arg0: SmallMatrix_3x1_F_SI1_double
     ) -> SmallMatrix_3x1_F_SI1_double: ...
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -8662,6 +12361,33 @@ class SmallMatrix_3x1_F_SI1_double:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -8823,6 +12549,33 @@ class SmallMatrix_3x6_F_SI1_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -8982,6 +12735,33 @@ class SmallMatrix_1x3_F_SI1_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -9129,6 +12909,33 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False, order="F"):
@@ -9290,6 +13097,33 @@ class SmallMatrix_3x1_F_SI1_longdouble:
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp copy of a SmallMatrix.
+
+        SmallMatrix data is always host-side: importing into dpnp copies to the
+        device, independent of the copy argument.
+
+        Parameters
+        ----------
+        self : amrex.SmallMatrix_*
+            A SmallMatrix class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        dpnp.array
+            A dpnp 2-dimensional array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an SmallMatrix.
@@ -9381,6 +13215,67 @@ class Vector_Real:
     def __delitem__(self, arg0: slice) -> None:
         """
         Delete list elements using a slice object
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __eq__(self, arg0: Vector_Real) -> bool: ...
     @typing.overload
@@ -9502,6 +13397,67 @@ class Vector_int:
         """
         Delete list elements using a slice object
         """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     def __eq__(self, arg0: Vector_int) -> bool: ...
     @typing.overload
     def __getitem__(self, s: slice) -> Vector_int:
@@ -9621,6 +13577,67 @@ class Vector_Long:
     def __delitem__(self, arg0: slice) -> None:
         """
         Delete list elements using a slice object
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __eq__(self, arg0: Vector_Long) -> bool: ...
     @typing.overload
@@ -10897,6 +14914,67 @@ class Vector_DistributionMapping:
     def size(self) -> int: ...
 
 class BaseFab_Real:
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+        """
     @typing.overload
     def __init__(self) -> None: ...
     @typing.overload
@@ -11279,18 +15357,18 @@ class MFIter:
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -12886,6 +16964,40 @@ class iMultiFab(FabArray_IArrayBox):
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into a MultiFab.
+
+        This includes ngrow guard cells of each box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.MultiFab
+            A MultiFab class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        list of dpnp.array
+            A list of dpnp n-dimensional arrays, for each local block in the
+            MultiFab.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into a MultiFab.
@@ -12917,8 +17029,8 @@ class iMultiFab(FabArray_IArrayBox):
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into a MultiFab,
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a MultiFab,
+        depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -12944,8 +17056,8 @@ class iMultiFab(FabArray_IArrayBox):
         Returns
         -------
         list of xp.array
-            A list of NumPy or CuPy n-dimensional arrays, for each local block in the
-            MultiFab.
+            A list of NumPy, CuPy or dpnp n-dimensional arrays, for each local block
+            in the MultiFab.
 
         """
     @property
@@ -14012,6 +18124,40 @@ class MultiFab(FabArray_FArrayBox):
             Raises an exception if cupy is not installed
 
         """
+    def to_dpnp(self, copy=False, order="F"):
+        """
+        Provide a dpnp view into a MultiFab.
+
+        This includes ngrow guard cells of each box.
+
+        Note on the order of indices:
+        By default, this is as in AMReX in Fortran contiguous order, indexing as
+        x,y,z. This has performance implications for use in external libraries such
+        as dpnp.
+        The order="C" option will index as z,y,x and may perform better.
+        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+
+        Parameters
+        ----------
+        self : amrex.MultiFab
+            A MultiFab class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+        order : string, optional
+            F order (default) or C. C is faster with external libraries.
+
+        Returns
+        -------
+        list of dpnp.array
+            A list of dpnp n-dimensional arrays, for each local block in the
+            MultiFab.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into a MultiFab.
@@ -14043,8 +18189,8 @@ class MultiFab(FabArray_FArrayBox):
         """
     def to_xp(self, copy=False, order="F"):
         """
-        Provide a NumPy or CuPy view into a MultiFab,
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a MultiFab,
+        depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14070,8 +18216,8 @@ class MultiFab(FabArray_FArrayBox):
         Returns
         -------
         list of xp.array
-            A list of NumPy or CuPy n-dimensional arrays, for each local block in the
-            MultiFab.
+            A list of NumPy, CuPy or dpnp n-dimensional arrays, for each local block
+            in the MultiFab.
 
         """
     def weighted_sync(self, arg0: MultiFab, arg1: Periodicity) -> None: ...
@@ -14273,15 +18419,7 @@ class PhysBCFunctUser:
     def __init__(
         self,
         callback: collections.abc.Callable[
-            [
-                MultiFab,
-                typing.SupportsInt | typing.SupportsIndex,
-                typing.SupportsInt | typing.SupportsIndex,
-                IntVect3D,
-                typing.SupportsFloat | typing.SupportsIndex,
-                typing.SupportsInt | typing.SupportsIndex,
-            ],
-            None,
+            [MultiFab, int, int, IntVect3D, float, int], None
         ],
     ) -> None:
         """
@@ -14313,11 +18451,12 @@ class PODVector_real_pinned:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -14325,13 +18464,50 @@ class PODVector_real_pinned:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -14347,14 +18523,37 @@ class PODVector_real_pinned:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14364,13 +18563,74 @@ class PODVector_real_pinned:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -14392,6 +18652,112 @@ class PODVector_real_pinned:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None: ...
@@ -14441,6 +18807,28 @@ class PODVector_real_pinned:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_real_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -14464,8 +18852,8 @@ class PODVector_real_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14480,7 +18868,7 @@ class PODVector_real_pinned:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -14502,11 +18890,12 @@ class PODVector_real_arena:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -14514,13 +18903,50 @@ class PODVector_real_arena:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -14536,14 +18962,37 @@ class PODVector_real_arena:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14553,13 +19002,74 @@ class PODVector_real_arena:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -14581,6 +19091,112 @@ class PODVector_real_arena:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None: ...
@@ -14630,6 +19246,28 @@ class PODVector_real_arena:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_real_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -14653,8 +19291,8 @@ class PODVector_real_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14669,7 +19307,7 @@ class PODVector_real_arena:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -14691,11 +19329,12 @@ class PODVector_real_std:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -14703,13 +19342,50 @@ class PODVector_real_std:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -14725,14 +19401,37 @@ class PODVector_real_std:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14742,13 +19441,74 @@ class PODVector_real_std:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -14770,6 +19530,112 @@ class PODVector_real_std:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None: ...
@@ -14819,6 +19685,28 @@ class PODVector_real_std:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_real_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -14842,8 +19730,8 @@ class PODVector_real_std:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14858,7 +19746,7 @@ class PODVector_real_std:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -14880,11 +19768,12 @@ class PODVector_real_polymorphic:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -14892,13 +19781,50 @@ class PODVector_real_polymorphic:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -14914,14 +19840,37 @@ class PODVector_real_polymorphic:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -14931,13 +19880,74 @@ class PODVector_real_polymorphic:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> float: ...
     @typing.overload
@@ -14959,6 +19969,112 @@ class PODVector_real_polymorphic:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.float64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_real_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsFloat | typing.SupportsIndex) -> None: ...
@@ -15008,6 +20124,28 @@ class PODVector_real_polymorphic:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_real_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15031,8 +20169,8 @@ class PODVector_real_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15047,7 +20185,7 @@ class PODVector_real_polymorphic:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -15069,11 +20207,12 @@ class PODVector_int_pinned:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -15081,13 +20220,50 @@ class PODVector_int_pinned:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -15103,14 +20279,37 @@ class PODVector_int_pinned:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15120,13 +20319,74 @@ class PODVector_int_pinned:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -15148,6 +20408,112 @@ class PODVector_int_pinned:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -15197,6 +20563,28 @@ class PODVector_int_pinned:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_int_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15220,8 +20608,8 @@ class PODVector_int_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15236,7 +20624,7 @@ class PODVector_int_pinned:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -15258,11 +20646,12 @@ class PODVector_int_arena:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -15270,13 +20659,50 @@ class PODVector_int_arena:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -15292,14 +20718,37 @@ class PODVector_int_arena:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15309,13 +20758,74 @@ class PODVector_int_arena:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -15337,6 +20847,112 @@ class PODVector_int_arena:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -15386,6 +21002,28 @@ class PODVector_int_arena:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_int_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15409,8 +21047,8 @@ class PODVector_int_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15425,7 +21063,7 @@ class PODVector_int_arena:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -15447,11 +21085,12 @@ class PODVector_int_std:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -15459,13 +21098,50 @@ class PODVector_int_std:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -15481,14 +21157,37 @@ class PODVector_int_std:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15498,13 +21197,74 @@ class PODVector_int_std:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -15526,6 +21286,112 @@ class PODVector_int_std:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -15575,6 +21441,28 @@ class PODVector_int_std:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_int_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15598,8 +21486,8 @@ class PODVector_int_std:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15614,7 +21502,7 @@ class PODVector_int_std:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -15636,11 +21524,12 @@ class PODVector_int_polymorphic:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -15648,13 +21537,50 @@ class PODVector_int_polymorphic:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -15670,14 +21596,37 @@ class PODVector_int_polymorphic:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15687,13 +21636,74 @@ class PODVector_int_polymorphic:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -15715,6 +21725,112 @@ class PODVector_int_polymorphic:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_int_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -15764,6 +21880,28 @@ class PODVector_int_polymorphic:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_int_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15787,8 +21925,8 @@ class PODVector_int_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15803,7 +21941,7 @@ class PODVector_int_polymorphic:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -15825,11 +21963,12 @@ class PODVector_uint64_pinned:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -15837,13 +21976,50 @@ class PODVector_uint64_pinned:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -15859,14 +22035,37 @@ class PODVector_uint64_pinned:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15876,13 +22075,74 @@ class PODVector_uint64_pinned:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -15904,6 +22164,112 @@ class PODVector_uint64_pinned:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -15953,6 +22319,28 @@ class PODVector_uint64_pinned:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_uint64_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -15976,8 +22364,8 @@ class PODVector_uint64_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -15992,7 +22380,7 @@ class PODVector_uint64_pinned:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -16014,11 +22402,12 @@ class PODVector_uint64_arena:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -16026,13 +22415,50 @@ class PODVector_uint64_arena:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -16048,14 +22474,37 @@ class PODVector_uint64_arena:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16065,13 +22514,74 @@ class PODVector_uint64_arena:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -16093,6 +22603,112 @@ class PODVector_uint64_arena:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -16142,6 +22758,28 @@ class PODVector_uint64_arena:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_uint64_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -16165,8 +22803,8 @@ class PODVector_uint64_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16181,7 +22819,7 @@ class PODVector_uint64_arena:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -16203,11 +22841,12 @@ class PODVector_uint64_std:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -16215,13 +22854,50 @@ class PODVector_uint64_std:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -16237,14 +22913,37 @@ class PODVector_uint64_std:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16254,13 +22953,74 @@ class PODVector_uint64_std:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -16282,6 +23042,112 @@ class PODVector_uint64_std:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -16331,6 +23197,28 @@ class PODVector_uint64_std:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_uint64_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -16354,8 +23242,8 @@ class PODVector_uint64_std:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16370,7 +23258,7 @@ class PODVector_uint64_std:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -16392,11 +23280,12 @@ class PODVector_uint64_polymorphic:
         Always copies the data into a newly allocated PODVector. The input is cast to
         the vector's element type and made contiguous as needed. The copy into
         device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+        For data of any kind, including device arrays, use ``from_array``.
 
         Parameters
         ----------
         arr : array_like
-            Input data, convertible to a NumPy array.
+            Input data in host memory, convertible to a NumPy array.
 
         Returns
         -------
@@ -16404,13 +23293,50 @@ class PODVector_uint64_polymorphic:
             A new PODVector with a copy of the data.
         """
     @classmethod
+    def from_array(cls, arr, copy=True):
+        """
+        Create a PODVector from array data.
+
+        The element type and allocator are those of ``cls`` (e.g.,
+        ``DeviceVector_real``, ``PODVector_int_std``); values are cast to the
+        element type. See :meth:`copy_from` for the supported inputs and how
+        the data is copied: CuPy and dpnp are never required.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        copy : bool or None, optional
+            Like ``numpy.asarray``: if True (default), always copy. If None,
+            return ``arr`` itself if it already is a ``cls`` instance, otherwise
+            copy. If False, return ``arr`` itself and raise ValueError if a copy
+            would be needed.
+
+        Returns
+        -------
+        PODVector
+            A ``cls`` instance.
+
+        Raises
+        ------
+        ValueError
+            If the data is not 1-D, or if ``copy=False`` and a copy is needed.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        """
+    @classmethod
     def from_cupy(cls, arr):
         """
         Create a new PODVector from a CuPy array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Works for every allocator type: for host-only allocators the
-        data is staged to the host through NumPy automatically.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires CuPy. Array-likes on the host are copied without a detour
+        through the device.
 
         Parameters
         ----------
@@ -16426,14 +23352,37 @@ class PODVector_uint64_polymorphic:
 
         """
     @classmethod
-    def from_xp(cls, arr):
+    def from_dpnp(cls, arr):
         """
-        Create a new PODVector from a NumPy or CuPy array,
-        depending on amr.Config.have_gpu .
+        Create a new PODVector from a dpnp array (or array-like).
 
         Always copies the data into a newly allocated PODVector.
-        Unlike :meth:`to_xp`, a zero-copy view is not possible here because
-        PODVector always owns its memory through its allocator.
+        Works for every allocator type. Equivalent to :meth:`from_array`,
+        but requires dpnp. Array-likes on the host are copied without a detour
+        through the device.
+
+        Parameters
+        ----------
+        cls : type
+            The PODVector type to construct.
+        arr : array_like
+            Input data, convertible to a dpnp array.
+
+        Returns
+        -------
+        PODVector
+            A new PODVector with a copy of the data.
+
+        """
+    @classmethod
+    def from_xp(cls, arr):
+        """
+        Create a new PODVector from a NumPy, CuPy or dpnp array.
+
+        Always copies the data into a newly allocated PODVector, like
+        :meth:`from_array`, which supports any of these inputs regardless of
+        the build. Unlike :meth:`to_xp`, a zero-copy view is not possible here
+        because PODVector always owns its memory through its allocator.
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16443,13 +23392,74 @@ class PODVector_uint64_polymorphic:
         cls : type
             The PODVector type to construct.
         arr : array_like
-            Input data (NumPy or CuPy array).
+            Input data (NumPy, CuPy or dpnp array).
 
         Returns
         -------
         PODVector
             A new PODVector with a copy of the data.
 
+        """
+    def __dlpack__(
+        self,
+        *,
+        stream: typing.Any = None,
+        max_version: typing.Any = None,
+        dl_device: typing.Any = None,
+        copy: typing.Any = None,
+    ) -> typing_extensions.CapsuleType:
+        """
+        Export the data as a DLPack capsule for zero-copy tensor exchange.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
+
+        Parameters
+        ----------
+        stream: int, optional
+            Consumer stream (CUDA/ROCm device data only) the data shall be
+            made ready for, e.g., by an event wait. -1 requests no
+            synchronization. Must be None for host-side data.
+        max_version: tuple of int, optional
+            Highest DLPack version the consumer supports. None or a major
+            version below 1 yields a legacy "dltensor" capsule, otherwise a
+            "dltensor_versioned" capsule (DLPack 1.1) is returned.
+        dl_device: tuple of (DLDeviceType, int), optional
+            Requested device of the returned tensor. Besides the producer
+            device, (kDLCPU, 0) is supported: zero-copy for host-accessible
+            memory, otherwise a device-to-host copy (unless copy=False).
+        copy: bool, optional
+            True always copies (the copy is solely owned by the consumer);
+            False never copies (raises BufferError if a copy is needed);
+            None (default) copies only if required.
+            A producer-made copy is synchronized before hand-off, so the data
+            is ready on any consumer stream. Because the copy cannot be run on
+            a consumer-provided stream, copy=True requires stream=None and
+            raises BufferError for any other stream value.
+
+        Returns
+        -------
+        A PyCapsule wrapping a DLPack managed tensor.
+
+        Raises
+        ------
+        BufferError
+            If an unsupported device transfer or copy is requested.
+
+        Notes
+        -----
+        Capsules that own a copy of device data (copy=True on GPU data or
+        device-to-host transfers) allocate from an AMReX Arena and must be
+        freed (i.e., the consuming array garbage collected) before
+        amrex.finalize().
+
+        Legacy "dltensor" capsules cannot communicate read-only tensors;
+        like __array_interface__, such exports are marked writable.
+        """
+    def __dlpack_device__(self) -> tuple[int, int]:
+        """
+        DLPack device of the data, as a (device_type, device_id) tuple of int.
+
+        https://dmlc.github.io/dlpack/latest/python_spec.html
         """
     def __getitem__(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
     @typing.overload
@@ -16471,6 +23481,112 @@ class PODVector_uint64_polymorphic:
         """
     def capacity(self) -> int: ...
     def clear(self) -> None: ...
+    def copy_from(self, arr, offset=0):
+        """
+        Copy array data into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized.
+        Values are cast to the vector's element type.
+
+        The fastest available copy is used: a direct AMReX copy for PODVector
+        input, and a device-to-device copy for CuPy or dpnp input into device
+        memory. Otherwise, the data is copied through the host with AMReX, so
+        CuPy and dpnp are never required: they are only imported if the data
+        is on such a device.
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        arr : array_like or PODVector
+            1-D data: a PODVector, a NumPy, CuPy or dpnp array, any DLPack
+            producer, or an array-like such as a list.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        ValueError
+            If the data is not 1-D.
+        TypeError
+            If the data is None or on an unsupported device.
+
+        Notes
+        -----
+        The source must not overlap with the written part of this vector, e.g.,
+        it must not be a view into it.
+
+        """
+    def copy_from_numpy(
+        self,
+        arr: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+        Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+        is cast to the vector's element type and made contiguous as needed. The copy
+        into device-only memory uses an AMReX host-to-device copy and does not require
+        CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+        Parameters
+        ----------
+        arr : array_like
+            1-D input data in host memory, convertible to a NumPy array.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_pinned,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None:
+        """
+        Copy another PODVector of the same element type into this one at an offset.
+
+        Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+        may use any allocator: the data is transferred directly between the memory
+        spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+        Parameters
+        ----------
+        src : PODVector
+            Source vector with the same element type as this vector.
+        offset : int, optional
+            First element of this vector to write (default: 0).
+
+        Raises
+        ------
+        IndexError
+            If the data does not fit into this vector at the offset.
+        """
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_arena,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_std,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
+    @typing.overload
+    def copy_from_podvector(
+        self,
+        src: PODVector_uint64_polymorphic,
+        offset: typing.SupportsInt | typing.SupportsIndex = 0,
+    ) -> None: ...
     def empty(self) -> bool: ...
     def pop_back(self) -> None: ...
     def push_back(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
@@ -16520,6 +23636,28 @@ class PODVector_uint64_polymorphic:
         """
         Copy this vector into a new amrex Gpu::DeviceVector (the arena allocator on GPU, std on CPU), transferring across memory spaces as needed. Mirrors to_host().
         """
+    def to_dpnp(self, copy=False):
+        """
+        Provide a dpnp view into a PODVector (e.g., RealVector, IntVector).
+
+        Parameters
+        ----------
+        self : amrex.PODVector_*
+            A PODVector class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        dpnp.array
+            A 1D dpnp array.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
+
+        """
     def to_host(self) -> PODVector_uint64_pinned:
         """
         Copy this vector into a new pinned (host) PODVector. Mirrors to_device().
@@ -16543,8 +23681,8 @@ class PODVector_uint64_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide a NumPy or CuPy view into a PODVector (e.g., RealVector, IntVector),
-        depending on amr.Config.have_gpu .
+        Provide a NumPy, CuPy or dpnp view into a PODVector (e.g., RealVector,
+        IntVector), depending on amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -16559,7 +23697,7 @@ class PODVector_uint64_polymorphic:
         Returns
         -------
         xp.array
-            A 1D NumPy or CuPy array.
+            A 1D NumPy, CuPy or dpnp array.
 
         """
     @property
@@ -17144,7 +24282,7 @@ class StructOfArrays_3_0_idcpu_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -17153,6 +24291,32 @@ class StructOfArrays_3_0_idcpu_pinned:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -17178,7 +24342,8 @@ class StructOfArrays_3_0_idcpu_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -17194,8 +24359,8 @@ class StructOfArrays_3_0_idcpu_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -17314,7 +24479,7 @@ class StructOfArrays_3_0_idcpu_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -17323,6 +24488,32 @@ class StructOfArrays_3_0_idcpu_default:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -17348,7 +24539,8 @@ class StructOfArrays_3_0_idcpu_default:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -17364,8 +24556,8 @@ class StructOfArrays_3_0_idcpu_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -17486,7 +24678,7 @@ class StructOfArrays_3_0_idcpu_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -17495,6 +24687,32 @@ class StructOfArrays_3_0_idcpu_arena:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -17520,7 +24738,8 @@ class StructOfArrays_3_0_idcpu_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -17536,8 +24755,8 @@ class StructOfArrays_3_0_idcpu_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -17658,7 +24877,7 @@ class StructOfArrays_3_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -17667,6 +24886,32 @@ class StructOfArrays_3_0_idcpu_polymorphic:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -17692,7 +24937,8 @@ class StructOfArrays_3_0_idcpu_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -17708,8 +24954,8 @@ class StructOfArrays_3_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -18208,18 +25454,18 @@ class ParIterBase_pureSoA_3_0_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -18261,18 +25507,18 @@ class ParIter_pureSoA_3_0_pinned(ParIterBase_pureSoA_3_0_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -18293,18 +25539,18 @@ class ParConstIterBase_pureSoA_3_0_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -18346,18 +25592,18 @@ class ParConstIter_pureSoA_3_0_pinned(ParConstIterBase_pureSoA_3_0_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -18466,23 +25712,24 @@ class ParticleContainer_pureSoA_3_0_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -18535,23 +25782,24 @@ class ParticleContainer_pureSoA_3_0_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_3_0_pinned: ...
@@ -18709,18 +25957,18 @@ class ParIterBase_pureSoA_3_0_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -18762,18 +26010,18 @@ class ParIter_pureSoA_3_0_default(ParIterBase_pureSoA_3_0_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -18794,18 +26042,18 @@ class ParConstIterBase_pureSoA_3_0_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -18847,18 +26095,18 @@ class ParConstIter_pureSoA_3_0_default(ParConstIterBase_pureSoA_3_0_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -18967,23 +26215,24 @@ class ParticleContainer_pureSoA_3_0_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -19036,23 +26285,24 @@ class ParticleContainer_pureSoA_3_0_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_3_0_default: ...
@@ -19210,18 +26460,18 @@ class ParIterBase_pureSoA_3_0_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -19263,18 +26513,18 @@ class ParIter_pureSoA_3_0_arena(ParIterBase_pureSoA_3_0_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -19295,18 +26545,18 @@ class ParConstIterBase_pureSoA_3_0_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -19348,18 +26598,18 @@ class ParConstIter_pureSoA_3_0_arena(ParConstIterBase_pureSoA_3_0_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -19468,23 +26718,24 @@ class ParticleContainer_pureSoA_3_0_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -19537,23 +26788,24 @@ class ParticleContainer_pureSoA_3_0_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_3_0_arena: ...
@@ -19711,18 +26963,18 @@ class ParIterBase_pureSoA_3_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -19764,18 +27016,18 @@ class ParIter_pureSoA_3_0_polymorphic(ParIterBase_pureSoA_3_0_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -19796,18 +27048,18 @@ class ParConstIterBase_pureSoA_3_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -19849,18 +27101,18 @@ class ParConstIter_pureSoA_3_0_polymorphic(ParConstIterBase_pureSoA_3_0_polymorp
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -19969,23 +27221,24 @@ class ParticleContainer_pureSoA_3_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -20038,23 +27291,24 @@ class ParticleContainer_pureSoA_3_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_3_0_polymorphic: ...
@@ -20873,7 +28127,7 @@ class StructOfArrays_3_1_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -20882,6 +28136,32 @@ class StructOfArrays_3_1_pinned:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -20907,7 +28187,8 @@ class StructOfArrays_3_1_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -20923,8 +28204,8 @@ class StructOfArrays_3_1_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -21039,7 +28320,7 @@ class StructOfArrays_3_1_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -21048,6 +28329,32 @@ class StructOfArrays_3_1_default:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -21073,7 +28380,8 @@ class StructOfArrays_3_1_default:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -21089,8 +28397,8 @@ class StructOfArrays_3_1_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -21207,7 +28515,7 @@ class StructOfArrays_3_1_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -21216,6 +28524,32 @@ class StructOfArrays_3_1_arena:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -21241,7 +28575,8 @@ class StructOfArrays_3_1_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -21257,8 +28592,8 @@ class StructOfArrays_3_1_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -21375,7 +28710,7 @@ class StructOfArrays_3_1_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -21384,6 +28719,32 @@ class StructOfArrays_3_1_polymorphic:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -21409,7 +28770,8 @@ class StructOfArrays_3_1_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -21425,8 +28787,8 @@ class StructOfArrays_3_1_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -21973,18 +29335,18 @@ class ParIterBase_2_1_3_1_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -22027,18 +29389,18 @@ class ParIter_2_1_3_1_pinned(ParIterBase_2_1_3_1_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -22059,18 +29421,18 @@ class ParConstIterBase_2_1_3_1_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -22113,18 +29475,18 @@ class ParConstIter_2_1_3_1_pinned(ParConstIterBase_2_1_3_1_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -22233,23 +29595,24 @@ class ParticleContainer_2_1_3_1_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -22315,23 +29678,24 @@ class ParticleContainer_2_1_3_1_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_2_1_3_1_pinned: ...
@@ -22489,18 +29853,18 @@ class ParIterBase_2_1_3_1_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -22543,18 +29907,18 @@ class ParIter_2_1_3_1_default(ParIterBase_2_1_3_1_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -22575,18 +29939,18 @@ class ParConstIterBase_2_1_3_1_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -22629,18 +29993,18 @@ class ParConstIter_2_1_3_1_default(ParConstIterBase_2_1_3_1_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -22749,23 +30113,24 @@ class ParticleContainer_2_1_3_1_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -22831,23 +30196,24 @@ class ParticleContainer_2_1_3_1_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_2_1_3_1_default: ...
@@ -23005,18 +30371,18 @@ class ParIterBase_2_1_3_1_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -23059,18 +30425,18 @@ class ParIter_2_1_3_1_arena(ParIterBase_2_1_3_1_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -23091,18 +30457,18 @@ class ParConstIterBase_2_1_3_1_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -23145,18 +30511,18 @@ class ParConstIter_2_1_3_1_arena(ParConstIterBase_2_1_3_1_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -23265,23 +30631,24 @@ class ParticleContainer_2_1_3_1_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -23347,23 +30714,24 @@ class ParticleContainer_2_1_3_1_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_2_1_3_1_arena: ...
@@ -23521,18 +30889,18 @@ class ParIterBase_2_1_3_1_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -23575,18 +30943,18 @@ class ParIter_2_1_3_1_polymorphic(ParIterBase_2_1_3_1_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -23607,18 +30975,18 @@ class ParConstIterBase_2_1_3_1_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -23661,18 +31029,18 @@ class ParConstIter_2_1_3_1_polymorphic(ParConstIterBase_2_1_3_1_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -23781,23 +31149,24 @@ class ParticleContainer_2_1_3_1_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -23863,23 +31232,24 @@ class ParticleContainer_2_1_3_1_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_2_1_3_1_polymorphic: ...
@@ -24591,7 +31961,7 @@ class StructOfArrays_0_0_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -24600,6 +31970,32 @@ class StructOfArrays_0_0_pinned:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -24625,7 +32021,8 @@ class StructOfArrays_0_0_pinned:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -24641,8 +32038,8 @@ class StructOfArrays_0_0_pinned:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -24757,7 +32154,7 @@ class StructOfArrays_0_0_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -24766,6 +32163,32 @@ class StructOfArrays_0_0_default:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -24791,7 +32214,8 @@ class StructOfArrays_0_0_default:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -24807,8 +32231,8 @@ class StructOfArrays_0_0_default:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -24925,7 +32349,7 @@ class StructOfArrays_0_0_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -24934,6 +32358,32 @@ class StructOfArrays_0_0_arena:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -24959,7 +32409,8 @@ class StructOfArrays_0_0_arena:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -24975,8 +32426,8 @@ class StructOfArrays_0_0_arena:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -25093,7 +32544,7 @@ class StructOfArrays_0_0_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -25102,6 +32553,32 @@ class StructOfArrays_0_0_polymorphic:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -25127,7 +32604,8 @@ class StructOfArrays_0_0_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -25143,8 +32621,8 @@ class StructOfArrays_0_0_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -25691,18 +33169,18 @@ class ParIterBase_16_4_0_0_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -25745,18 +33223,18 @@ class ParIter_16_4_0_0_pinned(ParIterBase_16_4_0_0_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -25777,18 +33255,18 @@ class ParConstIterBase_16_4_0_0_pinned(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -25831,18 +33309,18 @@ class ParConstIter_16_4_0_0_pinned(ParConstIterBase_16_4_0_0_pinned):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -25951,23 +33429,24 @@ class ParticleContainer_16_4_0_0_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -26033,23 +33512,24 @@ class ParticleContainer_16_4_0_0_pinned:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_16_4_0_0_pinned: ...
@@ -26207,18 +33687,18 @@ class ParIterBase_16_4_0_0_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -26261,18 +33741,18 @@ class ParIter_16_4_0_0_default(ParIterBase_16_4_0_0_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -26293,18 +33773,18 @@ class ParConstIterBase_16_4_0_0_default(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -26347,18 +33827,18 @@ class ParConstIter_16_4_0_0_default(ParConstIterBase_16_4_0_0_default):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -26467,23 +33947,24 @@ class ParticleContainer_16_4_0_0_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -26549,23 +34030,24 @@ class ParticleContainer_16_4_0_0_default:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_16_4_0_0_default: ...
@@ -26723,18 +34205,18 @@ class ParIterBase_16_4_0_0_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -26777,18 +34259,18 @@ class ParIter_16_4_0_0_arena(ParIterBase_16_4_0_0_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -26809,18 +34291,18 @@ class ParConstIterBase_16_4_0_0_arena(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -26863,18 +34345,18 @@ class ParConstIter_16_4_0_0_arena(ParConstIterBase_16_4_0_0_arena):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -26983,23 +34465,24 @@ class ParticleContainer_16_4_0_0_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -27065,23 +34548,24 @@ class ParticleContainer_16_4_0_0_arena:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_16_4_0_0_arena: ...
@@ -27239,18 +34723,18 @@ class ParIterBase_16_4_0_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -27293,18 +34777,18 @@ class ParIter_16_4_0_0_polymorphic(ParIterBase_16_4_0_0_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -27325,18 +34809,18 @@ class ParConstIterBase_16_4_0_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -27379,18 +34863,18 @@ class ParConstIter_16_4_0_0_polymorphic(ParConstIterBase_16_4_0_0_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -27499,23 +34983,24 @@ class ParticleContainer_16_4_0_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -27581,23 +35066,24 @@ class ParticleContainer_16_4_0_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_16_4_0_0_polymorphic: ...
@@ -27925,7 +35411,7 @@ class StructOfArrays_11_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -27934,6 +35420,32 @@ class StructOfArrays_11_0_idcpu_polymorphic:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -27959,7 +35471,8 @@ class StructOfArrays_11_0_idcpu_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -27975,8 +35488,8 @@ class StructOfArrays_11_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -28178,18 +35691,18 @@ class ParIterBase_pureSoA_11_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -28231,18 +35744,18 @@ class ParIter_pureSoA_11_0_polymorphic(ParIterBase_pureSoA_11_0_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -28263,18 +35776,18 @@ class ParConstIterBase_pureSoA_11_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -28316,18 +35829,18 @@ class ParConstIter_pureSoA_11_0_polymorphic(ParConstIterBase_pureSoA_11_0_polymo
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -28436,23 +35949,24 @@ class ParticleContainer_pureSoA_11_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -28505,23 +36019,24 @@ class ParticleContainer_pureSoA_11_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_11_0_polymorphic: ...
@@ -28849,7 +36364,7 @@ class StructOfArrays_7_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy arrays. The dictionary key order is the same as
+            of 1D CuPy arrays. The dictionary key order is the same as
             in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
@@ -28858,6 +36373,32 @@ class StructOfArrays_7_0_idcpu_polymorphic:
         ------
         ImportError
             Raises an exception if cupy is not installed
+
+        """
+    def to_dpnp(self, copy=False):
+        """
+        Provide dpnp views into a StructOfArrays.
+
+        Parameters
+        ----------
+        self : amrex.StructOfArrays_*
+            A StructOfArrays class in pyAMReX
+        copy : bool, optional
+            Copy the data if true, otherwise create a view (default).
+
+        Returns
+        -------
+        namedtuple
+            A tuple with real and int components that are each dicts
+            of 1D dpnp arrays. The dictionary key order is the same as
+            in the C++ component order.
+            For pure SoA particle layouts, an additional component idcpu
+            with global particle indices is populated.
+
+        Raises
+        ------
+        ImportError
+            Raises an exception if dpnp is not installed
 
         """
     def to_numpy(self, copy=False):
@@ -28883,7 +36424,8 @@ class StructOfArrays_7_0_idcpu_polymorphic:
         """
     def to_xp(self, copy=False):
         """
-        Provide NumPy or CuPy views into a StructOfArrays, depending on amr.Config.have_gpu .
+        Provide NumPy, CuPy or dpnp views into a StructOfArrays, depending on
+        amr.Config.have_gpu and amr.Config.gpu_backend .
 
         This function is similar to CuPy's xp naming suggestion for CPU/GPU agnostic code:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
@@ -28899,8 +36441,8 @@ class StructOfArrays_7_0_idcpu_polymorphic:
         -------
         namedtuple
             A tuple with real and int components that are each dicts
-            of 1D NumPy or CuPy arrays. The dictionary key order is the same as
-            in the C++ component order.
+            of 1D NumPy, CuPy or dpnp arrays. The dictionary key order is the
+            same as in the C++ component order.
             For pure SoA particle layouts, an additional component idcpu
             with global particle indices is populated.
 
@@ -29102,18 +36644,18 @@ class ParIterBase_pureSoA_7_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -29155,18 +36697,18 @@ class ParIter_pureSoA_7_0_polymorphic(ParIterBase_pureSoA_7_0_polymorphic):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -29187,18 +36729,18 @@ class ParConstIterBase_pureSoA_7_0_polymorphic(MFIter):
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def _incr(self) -> None: ...
@@ -29240,18 +36782,18 @@ class ParConstIter_pureSoA_7_0_polymorphic(ParConstIterBase_pureSoA_7_0_polymorp
         """
         This is a helper function for the C++ equivalent of void operator++()
 
-            In Python, iterators always are called with __next__, even for the
-            first access. This means we need to handle the first iterator element
-            explicitly, otherwise we will jump directly to the 2nd element. We do
-            this the same way as pybind11 does this, via a little state:
-              https://github.com/AMReX-Codes/pyamrex/pull/50
-              https://github.com/AMReX-Codes/pyamrex/pull/262
-              https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
+        In Python, iterators always are called with __next__, even for the
+        first access. This means we need to handle the first iterator element
+        explicitly, otherwise we will jump directly to the 2nd element. We do
+        this the same way as pybind11 does this, via a little state:
+          https://github.com/AMReX-Codes/pyamrex/pull/50
+          https://github.com/AMReX-Codes/pyamrex/pull/262
+          https://github.com/pybind/pybind11/blob/v2.10.0/include/pybind11/pybind11.h#L2269-L2282
 
-            Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
+        Important: we must NOT copy the AMReX iterator (unnecessary and expensive).
 
-            self: the current iterator
-            returns: the updated iterator
+        self: the current iterator
+        returns: the updated iterator
 
         """
     def __repr__(self) -> str: ...
@@ -29360,23 +36902,24 @@ class ParticleContainer_pureSoA_7_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def define(self, gdb: ParGDBBase) -> None:
@@ -29429,23 +36972,24 @@ class ParticleContainer_pureSoA_7_0_polymorphic:
         """
         Create an iterator over all particle tiles
 
-            Parameters
-            ----------
-            self : amrex.ParticleContainer_*
-                A ParticleContainer class in pyAMReX
-            args : deprecated positional argument
-            level : int | str, optional
-                The MR level. Allowed values are [0:self.finest_level+1) and "all".
-                If there is more than one MR level, the argument is required.
+        Parameters
+        ----------
+        self : amrex.ParticleContainer_*
+            A ParticleContainer class in pyAMReX
+        args : deprecated positional argument
+        level : int | str, optional
+            The MR level. Allowed values are [0:self.finest_level+1) and "all".
+            If there is more than one MR level, the argument is required.
 
-            Returns
-            -------
+        Returns
+        -------
+        amrex.ParIter_*
             Iterator over all particle tiles at the specified level.
 
-            Examples
-            --------
-            >>> pc.iterator(level="all")
-            >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
+        Examples
+        --------
+        >>> pc.iterator(level="all")
+        >>> pc.iterator(level=0)  # only particles on the the coarsest MR level
 
         """
     def make_alike(self) -> ParticleContainer_pureSoA_7_0_polymorphic: ...
@@ -29588,6 +37132,31 @@ class ParticleContainer_pureSoA_7_0_polymorphic:
         """
 
 class ParticleHeader:
+    class GridEntry:
+        def __init__(self) -> None: ...
+        def __repr__(self) -> str: ...
+        @property
+        def count(self) -> int:
+            """
+            number of particles stored for this grid
+            """
+        @count.setter
+        def count(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+        @property
+        def where(self) -> int:
+            """
+            byte offset of this grid's particle data within the data file
+            """
+        @where.setter
+        def where(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+        @property
+        def which(self) -> int:
+            """
+            index of the binary data file (DATA_XXXXX) holding this grid's particles
+            """
+        @which.setter
+        def which(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+
     @staticmethod
     def read(dir: str, file: str) -> ParticleHeader:
         """
@@ -29627,6 +37196,14 @@ class ParticleHeader:
         """
     @finest_level.setter
     def finest_level(self, arg0: typing.SupportsInt | typing.SupportsIndex) -> None: ...
+    @property
+    def grids(self) -> list:
+        """
+        per level and grid: where each grid's binary particle data is
+        stored, as a list (levels) of lists of
+        :py:class:`~amrex.ParticleHeader.GridEntry`. Grids without
+        particles have a zero ``count``.
+        """
     @property
     def how(self) -> str:
         """
@@ -30282,9 +37859,24 @@ Geometric: GrowthStrategy
 Poisson: GrowthStrategy
 __author__: str = "Axel Huebl, Ryan T. Sandberg, Shreyas Ananthan, David P. Grote, Revathi Jambunathan, Edoardo Zoni, Remi Lehe, Andrew Myers, Weiqun Zhang"
 __license__: str = "BSD-3-Clause-LBNL"
-__version__: str = "26.07-54-gaa5b8cc69640"
+__version__: str = "26.12"
 basic: EBSupport
 full: EBSupport
+kDLCPU: DLDeviceType
+kDLCUDA: DLDeviceType
+kDLCUDAHost: DLDeviceType
+kDLCUDAManaged: DLDeviceType
+kDLExtDev: DLDeviceType
+kDLHexagon: DLDeviceType
+kDLMAIA: DLDeviceType
+kDLMetal: DLDeviceType
+kDLOneAPI: DLDeviceType
+kDLOpenCL: DLDeviceType
+kDLROCM: DLDeviceType
+kDLROCMHost: DLDeviceType
+kDLVPI: DLDeviceType
+kDLVulkan: DLDeviceType
+kDLWebGPU: DLDeviceType
 volume: EBSupport
 IntVect = IntVect3D
 DeviceVector_real = PODVector_real_std

@@ -18,6 +18,14 @@ from setuptools import Extension, setup
 from setuptools.command.build import build
 from setuptools.command.build_ext import build_ext
 
+# setuptools platform name -> Visual Studio generator platform (-A)
+WIN_PLAT_TO_CMAKE = {
+    "win32": "Win32",
+    "win-amd64": "x64",
+    "win-arm32": "ARM",
+    "win-arm64": "ARM64",
+}
+
 
 class CopyPreBuild(build):
     def initialize_options(self):
@@ -63,14 +71,14 @@ class CMakeBuild(build_ext):
             out = subprocess.check_output(["cmake", "--version"])
         except OSError:
             raise RuntimeError(
-                "CMake 3.24.0+ must be installed to build the following "
+                "CMake 3.25.0+ must be installed to build the following "
                 + "extensions: "
                 + ", ".join(e.name for e in self.extensions)
             )
 
         cmake_version = parse(re.search(r"version\s*([\d.]+)", out.decode()).group(1))
-        if cmake_version < parse("3.24.0"):
-            raise RuntimeError("CMake >= 3.24.0 is required")
+        if cmake_version < parse("3.25.0"):
+            raise RuntimeError("CMake >= 3.25.0 is required")
 
         for ext in self.extensions:
             self.build_extension(ext)
@@ -100,6 +108,10 @@ class CMakeBuild(build_ext):
             "-DPython_FIND_VERSION_EXACT=" + ("FALSE" if emscripten else "TRUE"),
             "-DPython_FIND_STRATEGY=LOCATION",
         ]
+        # Free-threaded (PEP 703) gil_disabled is OFF by default
+        #   https://cmake.org/cmake/help/latest/module/FindPython.html#variable:Python_FIND_ABI
+        if sysconfig.get_config_var("Py_GIL_DISABLED"):
+            cmake_args.append("-DPython_FIND_ABI=OFF;OFF;OFF;ON")
         if emscripten:
             cmake_args += [
                 "-DPython_INCLUDE_DIR=" + sysconfig.get_config_var("INCLUDEPY")
@@ -162,11 +174,16 @@ class CMakeBuild(build_ext):
                     cfg.upper(), os.path.join(extdir, "amrex")
                 ),
             ]
-            generator_platform = os.environ.get("CMAKE_GENERATOR_PLATFORM")
+            # Target architecture (-A): an explicit CMAKE_GENERATOR_PLATFORM
+            # wins, else match the platform setuptools builds for (the
+            # interpreter, or VSCMD_ARG_TGT_ARCH when cross-compiling).
+            # Visual Studio would otherwise default to the host architecture.
+            #   https://cmake.org/cmake/help/latest/envvar/CMAKE_GENERATOR_PLATFORM.html
+            generator_platform = os.environ.get(
+                "CMAKE_GENERATOR_PLATFORM"
+            ) or WIN_PLAT_TO_CMAKE.get(self.plat_name)
             if generator_platform:
                 cmake_args += ["-A", generator_platform]
-            elif sys.maxsize > 2**32:
-                cmake_args += ["-A", "x64"]
         else:
             cmake_args += ["-DCMAKE_BUILD_TYPE=" + cfg]
 
@@ -308,6 +325,7 @@ setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
     ],
     # new PEP 639 format
     license="BSD-3-Clause-LBNL",

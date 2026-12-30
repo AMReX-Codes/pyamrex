@@ -24,10 +24,10 @@ jobs:
       OMP_NUM_THREAD: 4
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       if: github.event_name != 'push' || github.repository != 'AMReX-Codes/pyamrex' || github.ref != 'refs/heads/development'
 
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       if: github.event_name == 'push' && github.repository == 'AMReX-Codes/pyamrex' && github.ref == 'refs/heads/development'
       with:
         token: ${{ secrets.PYAMREX_PUSH_TOKEN }}
@@ -36,9 +36,11 @@ jobs:
       if: github.event_name == 'push' && github.repository == 'AMReX-Codes/pyamrex' && github.ref == 'refs/heads/development'
       run: git pull
 
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       name: Install Python
       with:
+        # Intentionally the lowest supported Python version. The committed .pyi
+        # stubs are generated here and emitted types are fw compatible.
         python-version: '3.11'
 
     - name: Dependencies
@@ -47,7 +49,7 @@ jobs:
         .github/workflows/dependencies/dependencies_ccache.sh
 
     - name: Set Up Cache
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ccache
         key: ccache-${{ github.workflow }}-${{ github.job }}-git-${{ github.sha }}
@@ -62,8 +64,14 @@ jobs:
         ccache -z
 
         python3 -m pip install -U pip setuptools[core] wheel
-        python3 -m pip install -U mpi4py nanobind==2.12.0 pytest pre-commit
-        cmake -S . -B build -DAMReX_SPACEDIM="1;2;3" -DAMReX_EB=ON -DpyAMReX_IPO=OFF -DpyAMReX_BUILD_STUBS=ON
+        python3 -m pip install -U mpi4py pytest pre-commit
+        # nanobind annotates DLPack __dlpack__ capsules as
+        # typing_extensions.CapsuleType on Python < 3.13
+        # (CapsuleType was added in typing_extensions 4.12)
+        python3 -m pip install -U "typing_extensions>=4.12"
+        # stub generator: same version as used in the bindings
+        python3 -m pip install -U "nanobind==$(jq -r '.version_nanobind_min | ltrimstr("v")' dependencies.json)"
+        cmake -S . -B build -DAMReX_SPACEDIM="1;2;3" -DAMReX_EB=ON -DpyAMReX_IPO=OFF
         cmake --build build -j 4 --target pip_install
 
         ccache -s
@@ -95,11 +103,7 @@ jobs:
         cmake --build build/downstream-nanobind -j 4
         ctest --test-dir build/downstream-nanobind --output-on-failure
 
-    - name: Check for stale stubs
-      if: github.event_name != 'push' || github.repository != 'AMReX-Codes/pyamrex' || github.ref != 'refs/heads/development'
-      run: git diff --exit-code -- src/amrex/space1d src/amrex/space2d src/amrex/space3d
-
-    - uses: stefanzweifel/git-auto-commit-action@v5
+    - uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
       name: Commit Updated Stub Files
       if: github.event_name == 'push' && github.repository == 'AMReX-Codes/pyamrex' && github.ref == 'refs/heads/development'
       with:

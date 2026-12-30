@@ -1,16 +1,13 @@
 #include "pyAMReX.H"
+#include "dlpack/DLPackHelpers.H"
 
 #include <AMReX.H>
 #include <AMReX_Vector.H>
 #include <AMReX_ParmParse.H>
-#include <AMReX_SIMD.H>
 
+#include <stdexcept>
 #include <string>
 
-
-namespace amrex {
-   struct Config {};
-}
 
 void init_AMReX(nb::module_& m)
 {
@@ -23,101 +20,6 @@ void init_AMReX(nb::module_& m)
         .def_static("top", &AMReX::top,
                     nb::rv_policy::reference)
     ;
-
-    nb::class_<Config>(m, "Config")
-        .def_prop_ro_static(
-            "amrex_version",
-            [](nb::object) { return Version(); },
-            "AMReX library version")
-        .def_prop_ro_static(
-            "spacedim",
-            [](nb::object) { return AMREX_SPACEDIM; })
-        .def_prop_rw_static(
-            "verbose",
-            [](nb::object) { return Verbose(); },
-            [](nb::object, const int v) { SetVerbose(v); })
-        .def_prop_ro_static(
-            "have_eb",
-            [](nb::object){
-#ifdef AMREX_USE_EB
-                return true;
-#else
-                return false;
-#endif
-            })
-        .def_prop_ro_static(
-            "have_mpi",
-            [](nb::object){
-#ifdef AMREX_USE_MPI
-                return true;
-#else
-                return false;
-#endif
-            })
-        .def_prop_ro_static(
-            "have_gpu",
-            [](nb::object){
-#ifdef AMREX_USE_GPU
-                return true;
-#else
-                return false;
-#endif
-        })
-        .def_prop_ro_static(
-            "have_omp",
-            [](nb::object){
-#ifdef AMREX_USE_OMP
-                return true;
-#else
-                return false;
-#endif
-        })
-        .def_prop_ro_static(
-            "have_simd",
-            [](nb::object const &){
-#ifdef AMREX_USE_SIMD
-                return true;
-#else
-                return false;
-#endif
-        })
-        .def_prop_ro_static(
-            "simd_size",
-            [](nb::object const &){
-                return amrex::simd::native_simd_size_real;
-        })
-        .def_prop_ro_static(
-            "gpu_backend",
-            [](nb::object){
-#ifdef AMREX_USE_CUDA
-                return "CUDA";
-#elif defined(AMREX_USE_HIP)
-                return "HIP";
-#elif defined(AMREX_USE_DPCPP)
-                return "SYCL";
-#else
-                return nb::none();
-#endif
-            })
-        .def_prop_ro_static(
-            "precision",
-            [](nb::object){
-#ifdef AMREX_USE_FLOAT
-                return "SINGLE";
-#else
-                return "DOUBLE";
-#endif
-        })
-        .def_prop_ro_static(
-            "precision_particles",
-            [](nb::object){
-#ifdef AMREX_SINGLE_PRECISION_PARTICLES
-                return "SINGLE";
-#else
-                return "DOUBLE";
-#endif
-            })
-        ;
 
     m.def("initialize",
           [](const nb::list args) {
@@ -161,14 +63,26 @@ void init_AMReX(nb::module_& m)
         collect();
     };
 
+    constexpr auto prepare_finalize = [run_gc]() {
+        run_gc();
+        auto const exports = pyAMReX::dlpack::outstanding_exports();
+        if (exports != 0) {
+            throw std::runtime_error(
+                "amrex.finalize(): cannot finalize while " +
+                std::to_string(exports) +
+                " DLPack export(s) are still alive; delete all consuming "
+                "arrays and capsules, then retry");
+        }
+    };
+
     m.def("finalize",
-          [run_gc]() {
-              run_gc();
+          [prepare_finalize]() {
+              prepare_finalize();
               amrex::Finalize();
           });
     m.def("finalize",
-          [run_gc](AMReX* pamrex) {
-              run_gc();
+          [prepare_finalize](AMReX* pamrex) {
+              prepare_finalize();
               amrex::Finalize(pamrex);
           });
 }

@@ -7,13 +7,14 @@ pyAMReX depends on the following popular third party software.
 Please see installation instructions below.
 
 - a mature `C++20 <https://en.wikipedia.org/wiki/C%2B%2B20>`__ compiler, e.g., GCC 12+, Clang 14, NVCC 12.4, MSVC 19.39 or newer
-- `CMake 3.24.0+ <https://cmake.org>`__
+- `CMake 3.25.0+ <https://cmake.org>`__
 - `Git 2.18+ <https://git-scm.com>`__
 - `AMReX <https://amrex-codes.github.io>`__: we automatically download and compile a copy
 - `nanobind 2.12.0+ <https://github.com/wjakob/nanobind/>`__: we automatically download and compile a copy
 - `Python 3.11+ <https://www.python.org>`__
 
-  - `numpy 1.15+ <https://numpy.org>`__
+  - `numpy 1.15+ <https://numpy.org>`__ (1.23+ for ``numpy.from_dlpack``, 2.1+ for DLPack device requests and read-only views)
+  - `typing_extensions 4.12+ <https://pypi.org/project/typing-extensions/>`__ (used in our ``.pyi`` stubs files)
 
 Optional dependencies include:
 
@@ -29,7 +30,8 @@ Optional dependencies include:
 - `Python dependencies <https://www.python.org>`__
 
   - `mpi4py 2.1+ <https://mpi4py.readthedocs.io>`__: for multi-node and/or multi-GPU execution
-  - `cupy 12.2+ <https://github.com/cupy/cupy#installation>`__
+  - `cupy 13.0+ <https://github.com/cupy/cupy#installation>`__: for CUDA/ROCm GPU zero-copy views
+  - `dpnp 0.16+ <https://intelpython.github.io/dpnp/>`__: for Intel (SYCL) GPU zero-copy views
   - `numba 0.56+ <https://numba.readthedocs.io/en/stable/user/installing.html>`__
   - `pandas 2+ <https://pandas.pydata.org>`__: for DataFrame support
   - `torch 1.12+ <https://pytorch.org/get-started/locally/>`__

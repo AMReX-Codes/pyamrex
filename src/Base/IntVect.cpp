@@ -156,7 +156,7 @@ namespace
                      auto array = nb::cast<nb::ndarray<nb::numpy, int, nb::ndim<1>>>(result);
                      int* ptr = array.data();
                      for (int i=0; i < dim; ++i)
-                         ptr[i] = iv[0];
+                         ptr[i] = iv[i];
 
                      return result;
                  })

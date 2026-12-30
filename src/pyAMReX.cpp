@@ -24,8 +24,10 @@ void init_BaseFab(nb::module_&);
 void init_BCRec(nb::module_&);
 void init_BCUtil(nb::module_&);
 void init_Box(nb::module_ &);
+void init_DLPack(nb::module_ &);
 void init_RealBox(nb::module_ &);
 void init_BoxArray(nb::module_ &);
+void init_Config(nb::module_&);
 void init_CoordSys(nb::module_&);
 void init_Dim3(nb::module_&);
 void init_DistributionMapping(nb::module_&);
@@ -69,6 +71,15 @@ NB_MODULE(amrex_3d_pybind, m) {
 #else
 #  error "AMREX_SPACEDIM must be 1, 2 or 3"
 #endif
+    // The modules for different AMREX_SPACEDIM define C++ types of the same name.
+    // nanobind would only warn about this or abort the Python interpreter.
+    if (nb::handle const other = nb::type<amrex::AMReX>(); other.is_valid()) {
+        std::string const msg = "Cannot import pyAMReX for more than one dimensionality "
+            "in the same Python process. Already imported: "
+            + nb::cast<std::string>(other.attr("__module__"));
+        throw nb::import_error(msg.c_str());
+    }
+
     m.doc() = R"pbdoc(
             amrex
             -----
@@ -124,7 +135,9 @@ NB_MODULE(amrex_3d_pybind, m) {
 
     // note: order from parent to child classes and argument usage
 
+    init_DLPack(m);
     init_AMReX(m);
+    init_Config(m);  // after AMReX (metaclass is derived from its type)
     init_Arena(m);
     init_Dim3(m);
     init_Algorithm(m);

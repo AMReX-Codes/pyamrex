@@ -5,11 +5,16 @@
  */
 #include "pyAMReX.H"
 
+#include "dlpack/DLPackHelpers.H"
+
 #include <AMReX_PODVector.H>
 #include <AMReX_GpuContainers.H>
 
 #include <algorithm>
+#include <cstdint>
 #include <sstream>
+#include <string>
+#include <type_traits>
 
 
 namespace
@@ -117,52 +122,166 @@ namespace
         podvector[index] = value;
     }
 
-    /** Create a new PODVector with a copy of a host (NumPy) array.
+    /** Throw unless ``n`` elements starting at ``offset`` fit into ``size``.
      *
-     * Always copies: a ``PODVector`` owns its memory through its allocator,
-     * so a zero-copy view is not possible.  The source array is normalized on
-     * the host by nanobind (``c_contig``): a non-contiguous or
-     * differently-typed input is staged into a contiguous, ``T``-typed
-     * temporary before the copy.  The destination is filled with a single
-     * contiguous transfer: a host copy for host-accessible allocators, or
-     * ``Gpu::copyAsync(hostToDevice, ...)`` for device memory.  This keeps
-     * the host-to-device path free of any CuPy dependency.
+     * ``offset`` is signed so that a negative Python int reaches this check
+     * (and raises IndexError) instead of failing the argument conversion.
      */
-    template <class T, class Allocator>
-    PODVector<T, Allocator>
-    from_numpy(nb::object const& input)
+    inline std::size_t
+    check_copy_range(nb::ssize_t const offset, std::size_t const n, std::size_t const size)
     {
-        auto np = nb::module_::import_("numpy");
+        if (offset < 0 || static_cast<std::size_t>(offset) > size ||
+            n > size - static_cast<std::size_t>(offset)) {
+            std::string const msg =
+                "copy_from: cannot copy " + std::to_string(n) +
+                " elements at offset " + std::to_string(offset) +
+                " into a PODVector of size " + std::to_string(size) +
+                "; resize it first";
+            throw nb::index_error(msg.c_str());
+        }
+        return static_cast<std::size_t>(offset);
+    }
+
+    /** View an array-like as contiguous, 1-D host array of element type ``T``.
+     *
+     * The input is normalized on the host by ``numpy.asarray``: only a
+     * non-contiguous or differently-typed input is staged into a temporary.
+     */
+    template <class T>
+    nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>
+    as_contiguous_1d(nb::object const & input, char const * const caller)
+    {
         auto const dtype = pyAMReX::buffer_format<T>();
-        auto normalized = np.attr("asarray")(
+        nb::object const normalized = nb::module_::import_("numpy").attr("asarray")(
             input,
             nb::arg("dtype") = nb::str(dtype.c_str()),
             nb::arg("order") = "C");
-        auto arr = nb::cast<
-            nb::ndarray<nb::numpy, T, nb::ndim<1>, nb::c_contig>
+        if (nb::cast<int>(normalized.attr("ndim")) != 1) {
+            std::string const msg = std::string(caller) + ": expected a 1-D array";
+            throw nb::value_error(msg.c_str());
+        }
+        return nb::cast<
+            nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>
         >(normalized);
-        auto const n = static_cast<std::size_t>(arr.shape(0));
+    }
 
-        PODVector<T, Allocator> podvector(n);
+    /** Copy ``n`` contiguous host elements into ``podvector[offset:offset+n]``.
+     *
+     * The destination is filled with a single contiguous transfer: a host
+     * copy for host-accessible allocators, or
+     * ``Gpu::copyAsync(hostToDevice, ...)`` for device memory.  This keeps
+     * the host-to-device path free of any CuPy/dpnp dependency.
+     */
+    template <class T, class Allocator>
+    void
+    copy_from_host(
+        PODVector<T, Allocator> & podvector,
+        T const * const src,
+        std::size_t const n,
+        std::size_t const offset)
+    {
         if (n == 0) {
-            return podvector;
+            return;
         }
 
-        auto const * src = arr.data();
 #ifdef AMREX_USE_GPU
         if (!is_host_accessible(podvector)) {
             Gpu::copyAsync(
                 Gpu::hostToDevice,
                 src,
                 src + n,
-                podvector.begin()
+                podvector.begin() + offset
             );
             Gpu::streamSynchronize();
-            return podvector;
+            return;
         }
+        // host-accessible device memory (managed, pinned): finish pending
+        // device writers before the host touches it
+        Gpu::streamSynchronize();
 #endif
-        std::copy(src, src + n, podvector.begin());
+        std::copy(src, src + n, podvector.begin() + offset);
+    }
+
+    /** Copy a host (NumPy) array into ``podvector[offset:offset+len(arr)]``.
+     *
+     * The source array is normalized on the host, see as_contiguous_1d.
+     */
+    template <class T, class Allocator>
+    void
+    copy_from_numpy(
+        PODVector<T, Allocator> & podvector,
+        nb::object const & input,
+        nb::ssize_t const signed_offset)
+    {
+        auto const arr = as_contiguous_1d<T>(input, "copy_from");
+        auto const n = static_cast<std::size_t>(arr.shape(0));
+        auto const offset = check_copy_range(signed_offset, n, podvector.size());
+        copy_from_host(podvector, arr.data(), n, offset);
+    }
+
+    /** Create a new PODVector with a copy of a host (NumPy) array.
+     *
+     * Always copies: a ``PODVector`` owns its memory through its allocator,
+     * so a zero-copy view is not possible.  See copy_from_numpy.
+     */
+    template <class T, class Allocator>
+    PODVector<T, Allocator>
+    from_numpy(nb::object const & input)
+    {
+        auto const arr = as_contiguous_1d<T>(input, "from_numpy");
+        auto const n = static_cast<std::size_t>(arr.shape(0));
+        PODVector<T, Allocator> podvector(n);
+        copy_from_host(podvector, arr.data(), n, 0);
         return podvector;
+    }
+
+    /** Copy all of ``src`` into ``dst[offset:offset+len(src)]``.
+     *
+     * Both vectors hold the same element type but may use any allocator.  The
+     * copy direction is picked from the runtime host-accessibility of both
+     * arenas, so this is one direct transfer (host-to-host, host-to-device,
+     * device-to-host or device-to-device) without staging and without any
+     * CuPy/dpnp dependency.
+     */
+    template <class T, class DstAllocator, class SrcAllocator>
+    void
+    copy_from_podvector(
+        PODVector<T, DstAllocator> & dst,
+        PODVector<T, SrcAllocator> const & src,
+        nb::ssize_t const signed_offset)
+    {
+        auto const n = src.size();
+        auto const offset = check_copy_range(signed_offset, n, dst.size());
+        if (n == 0) {
+            return;
+        }
+
+        // the whole source is copied, so source and destination can only
+        // overlap if a vector is copied onto itself: nothing to do
+        if (static_cast<void const *>(src.dataPtr()) ==
+            static_cast<void const *>(dst.dataPtr() + offset)) {
+            return;
+        }
+
+#ifdef AMREX_USE_GPU
+        bool const src_host = is_host_accessible(src);
+        bool const dst_host = is_host_accessible(dst);
+        if (!src_host || !dst_host) {
+            if (src_host) {
+                Gpu::copyAsync(Gpu::hostToDevice, src.begin(), src.end(), dst.begin() + offset);
+            } else if (dst_host) {
+                Gpu::copyAsync(Gpu::deviceToHost, src.begin(), src.end(), dst.begin() + offset);
+            } else {
+                Gpu::copyAsync(Gpu::deviceToDevice, src.begin(), src.end(), dst.begin() + offset);
+            }
+            Gpu::streamSynchronize();
+            return;
+        }
+        // host-accessible device memory (managed, pinned): finish pending
+        // device writers before the host touches it
+        Gpu::streamSynchronize();
+#endif
+        std::copy(src.begin(), src.end(), dst.begin() + offset);
     }
 }
 
@@ -276,20 +395,93 @@ make_PODVector(nb::module_ &m, std::string typestr, std::string allocstr) {
 Always copies the data into a newly allocated PODVector. The input is cast to
 the vector's element type and made contiguous as needed. The copy into
 device-only memory uses an AMReX host-to-device copy and does not require CuPy.
+For data of any kind, including device arrays, use ``from_array``.
 
 Parameters
 ----------
 arr : array_like
-    Input data, convertible to a NumPy array.
+    Input data in host memory, convertible to a NumPy array.
 
 Returns
 -------
 PODVector
     A new PODVector with a copy of the data.
 )")
+
+        // copy a host (NumPy) array into a slice of this vector
+        .def("copy_from_numpy", &copy_from_numpy<T, Allocator>,
+             nb::arg("arr"), nb::arg("offset") = 0,
+             R"(Copy a NumPy array (or array-like) into this PODVector at an offset.
+
+Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
+is cast to the vector's element type and made contiguous as needed. The copy
+into device-only memory uses an AMReX host-to-device copy and does not require
+CuPy or dpnp. For data of any kind, including device arrays, use ``copy_from``.
+
+Parameters
+----------
+arr : array_like
+    1-D input data in host memory, convertible to a NumPy array.
+offset : int, optional
+    First element of this vector to write (default: 0).
+
+Raises
+------
+IndexError
+    If the data does not fit into this vector at the offset.
+)")
     ;
 
     return cl;
+}
+
+/** Bind ``copy_from_podvector`` on ``dst_cl`` for every source class.
+ *
+ * One overload per source allocator; only the first carries the docstring,
+ * since nanobind concatenates the docstrings of all overloads.
+ */
+template <class DstClass, class... SrcClass>
+void bind_copy_from_podvector(DstClass & dst_cl, SrcClass &... src_cls)
+{
+    using Dst = typename DstClass::Type;
+    char const * const doc = R"(Copy another PODVector of the same element type into this one at an offset.
+
+Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
+may use any allocator: the data is transferred directly between the memory
+spaces (host or device) by AMReX, without staging and without CuPy or dpnp.
+
+Parameters
+----------
+src : PODVector
+    Source vector with the same element type as this vector.
+offset : int, optional
+    First element of this vector to write (default: 0).
+
+Raises
+------
+IndexError
+    If the data does not fit into this vector at the offset.
+)";
+
+    bool first = true;
+    auto const def_one = [&](auto & src_cl) {
+        using Src = typename std::decay_t<decltype(src_cl)>::Type;
+        dst_cl.def("copy_from_podvector",
+            [](Dst & dst, Src const & src, nb::ssize_t const offset) {
+                copy_from_podvector(dst, src, offset);
+            },
+            nb::arg("src"), nb::arg("offset") = 0,
+            first ? doc : "");
+        first = false;
+    };
+    (def_one(src_cls), ...);
+}
+
+/** Bind ``copy_from_podvector`` between every pair of the given classes. */
+template <class... PODVectorClass>
+void add_copy_from_podvector(PODVectorClass &... cls)
+{
+    (bind_copy_from_podvector(cls, cls...), ...);
 }
 
 /** Bind the host/device copy helpers ``to_host`` and ``to_device`` on a
@@ -357,6 +549,57 @@ void add_host_device(PODVectorClass &... cls)
     (bind_host_device(cls), ...);
 }
 
+/** Bind the DLPack protocol on a single PODVector class.
+ *
+ * https://dmlc.github.io/dlpack/latest/
+ */
+template <class T, class Allocator>
+void bind_dlpack(nb::class_<amrex::PODVector<T, Allocator> > & cl)
+{
+    namespace dlpack = pyAMReX::dlpack;
+
+    if constexpr (dlpack::has_dlpack_dtype_v<T>)
+    {
+        dlpack::add_dlpack(cl, [](amrex::PODVector<T, Allocator> const & podvector) {
+            dlpack::DLPackInfo info;
+            info.data = const_cast<void*>(
+                static_cast<void const*>(podvector.dataPtr()));
+            // an empty PODVector has a null data pointer, which cannot be
+            // classified by pointer query; fall back to the allocator's arena
+            // kind so an empty vector reports the same device as once allocated
+            if (podvector.dataPtr() != nullptr) {
+                info.device = dlpack::detect_device_from_pointer(podvector.dataPtr());
+            } else if constexpr (amrex::IsArenaAllocator<Allocator>::value) {
+                info.device = dlpack::device_from_arena(
+                    static_cast<Allocator const &>(podvector).arena());
+            } else {
+                info.device = DLDevice{kDLCPU, 0};  // std::allocator: host memory
+            }
+            // host-accessibility comes from the allocator arena (correct for
+            // empty vectors too, and for shared/managed memory that the DLPack
+            // device type collapses into a device type)
+            info.host_accessible = is_host_accessible(podvector);
+            info.dtype = dlpack::get_dlpack_dtype<T>();
+            info.shape = {static_cast<std::int64_t>(podvector.size())};
+            // explicit unit stride: some consumers (e.g., dpnp/dpctl) mishandle
+            // a null strides pointer, so we do not rely on the compact default.
+            // This also satisfies the DLPack >= 1.2 requirement that strides be
+            // non-null when ndim > 0.
+            info.strides = {1};
+            info.read_only = false;
+            info.itemsize = sizeof(T);
+            return info;
+        });
+    }
+}
+
+/** Bind the DLPack protocol on each of the given PODVector classes. */
+template <class... PODVectorClass>
+void add_dlpack_all(PODVectorClass &... cls)
+{
+    (bind_dlpack(cls), ...);
+}
+
 template <class T>
 void make_PODVector(nb::module_ &m, std::string typestr)
 {
@@ -374,6 +617,32 @@ void make_PODVector(nb::module_ &m, std::string typestr)
     // bind to_host/to_device now that every PODVector allocator class is
     // registered, so their PODVector return types resolve to known Python types
     add_host_device(
+        pv_pinned,
+        pv_arena,
+        pv_std,
+#ifdef AMREX_USE_GPU
+        pv_device,
+        pv_managed,
+        pv_async,
+#endif
+        pv_polymorphic
+    );
+
+    // bind the copies between every pair of PODVector allocator classes
+    add_copy_from_podvector(
+        pv_pinned,
+        pv_arena,
+        pv_std,
+#ifdef AMREX_USE_GPU
+        pv_device,
+        pv_managed,
+        pv_async,
+#endif
+        pv_polymorphic
+    );
+
+    // bind the DLPack protocol on every PODVector allocator class
+    add_dlpack_all(
         pv_pinned,
         pv_arena,
         pv_std,

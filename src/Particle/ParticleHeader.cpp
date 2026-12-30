@@ -13,7 +13,26 @@ void init_ParticleHeader(nb::module_& m)
 {
     using namespace amrex;
 
-    nb::class_<ParticleHeader>(m, "ParticleHeader")
+    nb::class_<ParticleHeader> particle_header(m, "ParticleHeader");
+
+    nb::class_<ParticleHeader::GridEntry>(particle_header, "GridEntry")
+        .def(nb::init<>())
+        .def_rw("which", &ParticleHeader::GridEntry::which,
+            "index of the binary data file (DATA_XXXXX) holding this grid's particles")
+        .def_rw("count", &ParticleHeader::GridEntry::count,
+            "number of particles stored for this grid")
+        .def_rw("where", &ParticleHeader::GridEntry::where,
+            "byte offset of this grid's particle data within the data file")
+        .def("__repr__",
+            [](ParticleHeader::GridEntry const & e) {
+                return "<amrex.ParticleHeader.GridEntry: DATA_" +
+                    std::to_string(e.which) + ", " +
+                    std::to_string(e.count) + " particles at byte " +
+                    std::to_string(e.where) + ">";
+            })
+        ;
+
+    particle_header
         .def(nb::init<>())
 
         .def_static("read", &ParticleHeader::read,
@@ -53,6 +72,22 @@ void init_ParticleHeader(nb::module_& m)
             "the next particle id to hand out")
         .def_rw("finest_level", &ParticleHeader::finest_level,
             "finest level present in the file")
+        .def_prop_ro("grids",
+            [](ParticleHeader const & h) {
+                nb::list levels;
+                for (auto const & lev : h.grids) {
+                    nb::list entries;
+                    for (auto const & entry : lev) {
+                        entries.append(entry);
+                    }
+                    levels.append(entries);
+                }
+                return levels;
+            },
+            "per level and grid: where each grid's binary particle data is\n"
+            "stored, as a list (levels) of lists of\n"
+            ":py:class:`~amrex.ParticleHeader.GridEntry`. Grids without\n"
+            "particles have a zero ``count``.")
 
         .def("__repr__",
             [](ParticleHeader const & h) {
