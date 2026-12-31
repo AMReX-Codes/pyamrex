@@ -26,6 +26,8 @@
 
 #include <string>
 #include <sstream>
+#include <stdexcept>
+#include <vector>
 
 
 template <typename T_ParticleType, int T_NArrayReal=0, int T_NArrayInt=0>
@@ -276,6 +278,25 @@ void make_ParticleContainer_and_Iterators (py::module &m, std::string allocstr)
             "Get the names for the int SoA components"
         )
 
+        .def_property_readonly("communicate_real_comps",
+            [](ParticleContainerType const & pc) {
+                // skip the flags of legacy AoS components, which come first
+                auto const & flags = pc.h_redistribute_real_comp;
+                return std::vector<bool>(flags.end() - pc.NumRealComps(), flags.end());
+            },
+            "Whether redistribute() keeps the values of each Real SoA component, "
+            "as given by the communicate argument of add_real_comp()"
+        )
+        .def_property_readonly("communicate_int_comps",
+            [](ParticleContainerType const & pc) {
+                // skip the flags of the particle id, cpu and legacy AoS components
+                auto const & flags = pc.h_redistribute_int_comp;
+                return std::vector<bool>(flags.end() - pc.NumIntComps(), flags.end());
+            },
+            "Whether redistribute() keeps the values of each int SoA component, "
+            "as given by the communicate argument of add_int_comp()"
+        )
+
         .def("has_real_comp",
             &ParticleContainerType::HasRealComp,
             "Check if a container has an ParticleReal component"
@@ -325,6 +346,89 @@ void make_ParticleContainer_and_Iterators (py::module &m, std::string allocstr)
         .def("num_local_tiles_at_level",
             &ParticleContainerType::numLocalTilesAtLevel,
             py::arg("level")
+        )
+
+        .def("particle_box_array",
+            [](ParticleContainerType const & pc, int const level) {
+                if (pc.GetParGDB() == nullptr) {
+                    throw std::runtime_error("particle_box_array: the particle container is not defined");
+                }
+                if (level < 0 || level >= pc.numLevels()) {
+                    throw py::index_error("particle_box_array: level " + std::to_string(level) +
+                                          " out of range [0, " + std::to_string(pc.numLevels()) + ")");
+                }
+                // a copy (cheap, reference counted): a regrid may replace the original
+                return BoxArray(pc.ParticleBoxArray(level));
+            },
+            py::arg("level"),
+            "A copy of the BoxArray the particles are distributed on at an MR level."
+        )
+        .def("particle_distribution_map",
+            [](ParticleContainerType const & pc, int const level) {
+                if (pc.GetParGDB() == nullptr) {
+                    throw std::runtime_error("particle_distribution_map: the particle container is not defined");
+                }
+                if (level < 0 || level >= pc.numLevels()) {
+                    throw py::index_error("particle_distribution_map: level " + std::to_string(level) +
+                                          " out of range [0, " + std::to_string(pc.numLevels()) + ")");
+                }
+                // a copy (cheap, reference counted): a regrid may replace the original
+                return DistributionMapping(pc.ParticleDistributionMap(level));
+            },
+            py::arg("level"),
+            "A copy of the DistributionMapping of the particle boxes at an MR level."
+        )
+        .def("geom",
+            [](ParticleContainerType const & pc, int const level) {
+                if (pc.GetParGDB() == nullptr) {
+                    throw std::runtime_error("geom: the particle container is not defined");
+                }
+                if (level < 0 || level >= pc.numLevels()) {
+                    throw py::index_error("geom: level " + std::to_string(level) +
+                                          " out of range [0, " + std::to_string(pc.numLevels()) + ")");
+                }
+                // a copy: a regrid or a moving window may change the original
+                return Geometry(pc.Geom(level));
+            },
+            py::arg("level"),
+            "A copy of the Geometry of an MR level."
+        )
+
+        .def_static("reserve_particle_ids",
+            [](Long n) {
+                if (n < 0) {
+                    throw py::value_error("reserve_particle_ids: n must be non-negative");
+                }
+                // NextID() returns the current counter and increments it by one
+                Long const first = ParticleType::NextID();
+                // ids [first, first + n) must not exceed LastParticleID; written
+                // so that it cannot overflow (first >= 1)
+                if (n > LongParticleIds::LastParticleID - (first - 1)) {
+                    ParticleType::NextID(first);
+                    throw py::value_error("reserve_particle_ids: too many particles, "
+                                          "the particle id range is exhausted");
+                }
+                ParticleType::NextID(first + n);
+                return first;
+            },
+            py::arg("n"),
+            R"pbdoc(
+Reserve ``n`` consecutive particle ids on this MPI rank.
+
+Returns the first id of the reserved range ``[first, first + n)`` and advances
+the particle id counter past it. The counter is shared by all containers of
+the same particle type that pyAMReX fills on this MPI rank, so ids are unique
+per MPI rank and particle type; use the rank number as the ``cpu`` part of
+``idcpu`` to make them globally unique.
+
+Application codes can have a second copy of this counter in their own library:
+particles that their C++ code creates can then repeat ids that are reserved
+here.
+
+The reservation is not atomic with respect to C++ code that creates particles
+concurrently on other threads. Once all ids up to the AMReX limit
+(``2**39 - 3``) are used, AMReX aborts the program.
+)pbdoc"
         )
 
         .def("reserve_data", &ParticleContainerType::reserveData)
@@ -503,6 +607,24 @@ void make_ParticleContainer_and_Iterators (py::module &m, std::string allocstr)
         .def("define_and_return_particle_tile",
             [](ParticleContainerType& pc, int lev, int grid, int tile)
                 -> ParticleTileType& {
+                if (pc.GetParGDB() == nullptr) {
+                    throw std::runtime_error("define_and_return_particle_tile: "
+                                             "the particle container is not defined");
+                }
+                if (lev < 0 || lev >= pc.numLevels()) {
+                    throw py::index_error("define_and_return_particle_tile: level " + std::to_string(lev) +
+                                          " out of range [0, " + std::to_string(pc.numLevels()) + ")");
+                }
+                auto const num_grids = pc.ParticleBoxArray(lev).size();
+                if (grid < 0 || grid >= num_grids) {
+                    throw py::index_error("define_and_return_particle_tile: grid " + std::to_string(grid) +
+                                          " out of range [0, " + std::to_string(num_grids) + ")");
+                }
+                // a container that was created from an AmrCore before its levels
+                // were made (or refined) has no storage for them yet
+                if (lev >= static_cast<int>(pc.GetParticles().size())) {
+                    pc.resizeData();
+                }
                 return pc.DefineAndReturnParticleTile(lev, grid, tile);
             },
             py::return_value_policy::reference_internal,
@@ -512,6 +634,7 @@ Define, if necessary, and return the particle tile at ``(lev, grid, tile)``.
 
 This is useful when particles are inserted in place into a known AMR tile.
 The returned tile is owned by the particle container.
+Raises an IndexError if the level or the grid does not exist.
 )pbdoc")
         // .def("ParticlesAt", py::overload_cast<int,int,int>(&ParticleContainerType::ParticlesAt),
         //     py::return_value_policy::reference_internal)
