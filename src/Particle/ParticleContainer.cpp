@@ -7,7 +7,11 @@
 
 #include <AMReX_Particle.H>
 
+#include <algorithm>
 #include <cstdint>
+#include <cstring>
+#include <limits>
+#include <string>
 
 
 namespace
@@ -17,14 +21,34 @@ namespace
     /** Pack one value per particle into idcpus, e.g., its id
      *
      * This writes to the elements of idcpus with respect to its strides, which can
-     * be a field in an array of structs. NumPy makes a contiguous copy of the values
-     * if needed.
+     * be a field in an array of structs, also if that is not aligned. It raises if the
+     * writes would not reach the object that the caller passed, and if a value does not
+     * fit, because its extra bits would change other parts of an idcpu. If it raises,
+     * then idcpus is unchanged.
+     *
+     * @param name of the Python function, for errors
+     * @param target memory to write to
+     * @param values one per particle
+     * @param min_value smallest value that fits
+     * @param max_value largest value that fits
+     * @param pack function that writes a value to an idcpu
      */
-    template <typename T, typename F>
-    void pack_values (py::array_t<uint64_t> & idcpus,
-                      py::array_t<T, py::array::c_style | py::array::forcecast> const & values,
+    template <typename F>
+    void pack_values (std::string const & name,
+                      pyAMReX::array_like<uint64_t> const & target,
+                      pyAMReX::aligned_array_t<std::int64_t, py::array::c_style> const & values,
+                      std::int64_t min_value,
+                      std::int64_t max_value,
                       F const & pack)
     {
+        // not aligned_array_t: that would copy a misaligned target
+        py::array_t<uint64_t> idcpus(target);
+        // without elements, e.g., from an empty PODVector, there are no writes to lose
+        if (idcpus.size() > 0 && pyAMReX::is_temporary(idcpus)) {
+            throw py::type_error(name + " writes to its first argument, but this object cannot be "
+                "accessed as a uint64 array without a copy. Pass, e.g., a NumPy array with "
+                "dtype=numpy.uint64.");
+        }
         if (idcpus.ndim() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
         }
@@ -32,25 +56,46 @@ namespace
             throw std::runtime_error("sizes do not match!");
         }
 
-        auto idcpus_view = idcpus.mutable_unchecked<1>();  // raises if read-only
-        T const * const values_ptr = values.data();
-        for (py::ssize_t i = 0; i < idcpus_view.shape(0); ++i) {
-            pack(idcpus_view(i), values_ptr[i]);
+        auto * const idcpus_ptr = reinterpret_cast<char *>(idcpus.mutable_data());  // raises if read-only
+        std::int64_t const * const values_ptr = values.data();
+
+        for (py::ssize_t i = 0; i < values.size(); ++i) {
+            if (values_ptr[i] < min_value || values_ptr[i] > max_value) {
+                throw py::value_error(name + ": value " + std::to_string(values_ptr[i]) + " at index " +
+                    std::to_string(i) + " is not in the range from " + std::to_string(min_value) +
+                    " to " + std::to_string(max_value) + ".");
+            }
+        }
+
+        for (py::ssize_t i = 0; i < idcpus.size(); ++i) {
+            char * const ptr = idcpus_ptr + i * idcpus.strides(0);
+            uint64_t idcpu;
+            std::memcpy(&idcpu, ptr, sizeof(idcpu));
+            pack(idcpu, values_ptr[i]);
+            std::memcpy(ptr, &idcpu, sizeof(idcpu));
         }
     }
 
-    void pack_ids (py::array_t<uint64_t> idcpus,
-                   py::array_t<amrex::Long, py::array::c_style | py::array::forcecast> ids)
+    void pack_ids (pyAMReX::array_like<uint64_t> const & idcpus,
+                   pyAMReX::aligned_array_t<std::int64_t, py::array::c_style> const & ids)
     {
-        pack_values(idcpus, ids,
-            [](uint64_t & idcpu, amrex::Long id) { particle_impl::pack_id(idcpu, id); });
+        // an idcpu has 39 bits for the absolute value of the id, and Long can be smaller
+        constexpr std::int64_t max_id = std::min(
+            (std::int64_t(1) << 39) - 1,
+            std::int64_t(std::numeric_limits<Long>::max()));
+
+        pack_values("pack_ids", idcpus, ids, -max_id, max_id,
+            [](uint64_t & idcpu, std::int64_t id) { particle_impl::pack_id(idcpu, static_cast<Long>(id)); });
     }
 
-    void pack_cpus (py::array_t<uint64_t> idcpus,
-                    py::array_t<int, py::array::c_style | py::array::forcecast> cpus)
+    void pack_cpus (pyAMReX::array_like<uint64_t> const & idcpus,
+                    pyAMReX::aligned_array_t<std::int64_t, py::array::c_style> const & cpus)
     {
-        pack_values(idcpus, cpus,
-            [](uint64_t & idcpu, int cpu) { particle_impl::pack_cpu(idcpu, cpu); });
+        // an idcpu has 24 bits for the cpu
+        constexpr std::int64_t max_cpu = (std::int64_t(1) << 24) - 1;
+
+        pack_values("pack_cpus", idcpus, cpus, 0, max_cpu,
+            [](uint64_t & idcpu, std::int64_t cpu) { particle_impl::pack_cpu(idcpu, static_cast<int>(cpu)); });
     }
 
     Long unpack_id (uint64_t idcpu) {
@@ -124,8 +169,14 @@ void init_ParticleContainer(py::module& m) {
 #endif
 
     // for particle idcpu arrays
-    m.def("pack_ids", &pack_ids);
-    m.def("pack_cpus", &pack_cpus);
+    m.def("pack_ids", &pack_ids, py::arg("idcpus"), py::arg("ids"),
+        "Write particle ids into a 1D array of idcpus, in place, and keep their cpus.\n\n"
+        "Raises without writing if idcpus is read-only or cannot be accessed as uint64 without a "
+        "copy, or if the absolute value of an id is larger than 2**39 - 1.");
+    m.def("pack_cpus", &pack_cpus, py::arg("idcpus"), py::arg("cpus"),
+        "Write particle cpus into a 1D array of idcpus, in place, and keep their ids.\n\n"
+        "Raises without writing if idcpus is read-only or cannot be accessed as uint64 without a "
+        "copy, or if a cpu is not in the range from 0 to 2**24 - 1.");
     m.def("unpack_ids", py::vectorize(unpack_id));
     m.def("unpack_cpus", py::vectorize(unpack_cpu));
     m.def("make_invalid", make_invalid);
