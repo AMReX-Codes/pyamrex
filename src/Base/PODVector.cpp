@@ -4,8 +4,8 @@
  * License: BSD-3-Clause-LBNL
  */
 #include "pyAMReX.H"
-
 #include "Base/ArrayInterface.H"
+
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_PODVector.H>

@@ -6,7 +6,6 @@
 #pragma once
 
 #include "pyAMReX.H"
-
 #include "Base/ArrayInterface.H"
 
 #include <AMReX_ArrayOfStructs.H>
