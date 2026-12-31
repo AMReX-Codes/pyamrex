@@ -131,6 +131,4 @@ if __name__ == "__main__":
     output_dir = Path(sys.argv[1])
     for module_name in sys.argv[2:]:
         parents = module_name.split(".")[:-1]
-        write_stubs(
-            importlib.import_module(module_name), output_dir.joinpath(*parents)
-        )
+        write_stubs(importlib.import_module(module_name), output_dir.joinpath(*parents))

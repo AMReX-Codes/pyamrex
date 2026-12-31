@@ -46,4 +46,4 @@ def test_in_place_operations_return_the_same_boxarray():
     assert ba.max_size(32) is ba
     assert ba.refine(2).coarsen(2) is ba
     assert ba.surroundingNodes().enclosed_cells() is ba
-    assert ba.size == 2 ** amr.Config.spacedim
+    assert ba.size == 2**amr.Config.spacedim
