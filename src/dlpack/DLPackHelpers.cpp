@@ -111,6 +111,19 @@ namespace
         }
     }
 
+    /** Create a PyCapsule whose destructor receives the capsule itself.
+     *
+     * nb::capsule only supports destructors that receive the wrapped pointer,
+     * but DLPack needs to check if a consumer renamed the capsule.
+     */
+    nb::capsule make_capsule (void* ptr, char const* name,
+                              PyCapsule_Destructor destructor)
+    {
+        PyObject* capsule = PyCapsule_New(ptr, name, destructor);
+        if (capsule == nullptr) { nb::raise_python_error(); }
+        return nb::steal<nb::capsule>(capsule);
+    }
+
     std::int64_t numel (std::vector<std::int64_t> const& shape)
     {
         std::int64_t n = 1;
@@ -151,57 +164,65 @@ namespace
     }
 #endif
 
-    bool want_versioned_capsule (py::object const& max_version)
+    /** Read an integer from a sequence; accepts int and IntEnum items
+     *
+     * MSVC and older versions of NVCC cannot construct nb::int_ from seq[i]
+     * directly, because it converts to more than one type.
+     */
+    std::int32_t get_int (nb::sequence const& seq, int i)
     {
-        if (max_version.is_none()) { return false; }
-        if (!(py::isinstance<py::tuple>(max_version) ||
-              py::isinstance<py::list>(max_version)))
-        {
-            throw py::type_error(
-                "__dlpack__: max_version must be None or a "
-                "(major, minor) tuple of int");
-        }
-        auto const seq = py::reinterpret_borrow<py::sequence>(max_version);
-        if (py::len(seq) < 2) {
-            throw py::type_error(
-                "__dlpack__: max_version must be None or a "
-                "(major, minor) tuple of int");
-        }
-        auto const major = py::cast<long>(py::int_(seq[0]));
-        return major >= 1;
+        nb::object const item = seq[i];
+        return nb::cast<std::int32_t>(nb::int_(item));
     }
 
-    std::optional<DLDevice> parse_dl_device (py::object const& dl_device)
+    bool want_versioned_capsule (nb::object const& max_version)
+    {
+        if (max_version.is_none()) { return false; }
+        if (!(nb::isinstance<nb::tuple>(max_version) ||
+              nb::isinstance<nb::list>(max_version)))
+        {
+            throw nb::type_error(
+                "__dlpack__: max_version must be None or a "
+                "(major, minor) tuple of int");
+        }
+        auto const seq = nb::borrow<nb::sequence>(max_version);
+        if (nb::len(seq) < 2) {
+            throw nb::type_error(
+                "__dlpack__: max_version must be None or a "
+                "(major, minor) tuple of int");
+        }
+        return get_int(seq, 0) >= 1;
+    }
+
+    std::optional<DLDevice> parse_dl_device (nb::object const& dl_device)
     {
         if (dl_device.is_none()) { return std::nullopt; }
-        if (!(py::isinstance<py::tuple>(dl_device) ||
-              py::isinstance<py::list>(dl_device)))
+        if (!(nb::isinstance<nb::tuple>(dl_device) ||
+              nb::isinstance<nb::list>(dl_device)))
         {
-            throw py::type_error(
+            throw nb::type_error(
                 "__dlpack__: dl_device must be None or a "
                 "(device_type, device_id) tuple");
         }
-        auto const seq = py::reinterpret_borrow<py::sequence>(dl_device);
-        if (py::len(seq) != 2) {
-            throw py::type_error(
+        auto const seq = nb::borrow<nb::sequence>(dl_device);
+        if (nb::len(seq) != 2) {
+            throw nb::type_error(
                 "__dlpack__: dl_device must be None or a "
                 "(device_type, device_id) tuple");
         }
         DLDevice device{};
-        // py::int_ conversion accepts both plain int and IntEnum members
-        device.device_type = static_cast<DLDeviceType>(
-            py::cast<std::int32_t>(py::int_(seq[0])));
-        device.device_id = py::cast<std::int32_t>(py::int_(seq[1]));
+        device.device_type = static_cast<DLDeviceType>(get_int(seq, 0));
+        device.device_id = get_int(seq, 1);
         return device;
     }
 
-    std::optional<bool> parse_copy (py::object const& copy)
+    std::optional<bool> parse_copy (nb::object const& copy)
     {
         if (copy.is_none()) { return std::nullopt; }
-        if (!py::isinstance<py::bool_>(copy)) {
-            throw py::type_error("__dlpack__: copy must be None, True or False");
+        if (!nb::isinstance<nb::bool_>(copy)) {
+            throw nb::type_error("__dlpack__: copy must be None, True or False");
         }
-        return py::cast<bool>(copy);
+        return nb::cast<bool>(copy);
     }
 
     //! CUDA/ROCm-family memory: consumers (e.g., CuPy) pass their stream
@@ -227,12 +248,12 @@ namespace
      *                cannot run on a consumer-provided stream; stream=None is
      *                then required (any other value raises)
      */
-    void check_stream (py::object const& stream, DLDevice const& device,
+    void check_stream (nb::object const& stream, DLDevice const& device,
                        bool is_copy = false)
     {
         if (!stream_capable(device)) {
             if (!stream.is_none()) {
-                throw py::value_error(
+                throw nb::value_error(
                     "__dlpack__: 'stream' must be None for this device type");
             }
             return;
@@ -243,7 +264,7 @@ namespace
             // stream, which we cannot honor; require stream=None so the copy
             // is synchronized and safe to use on any consumer stream.
             if (!stream.is_none()) {
-                throw py::buffer_error(
+                throw nb::buffer_error(
                     "__dlpack__: copy=True requires stream=None; a "
                     "producer-made copy is synchronized before hand-off and "
                     "cannot be executed on a consumer-provided stream");
@@ -251,26 +272,26 @@ namespace
             return;
         }
         if (stream.is_none()) { return; }
-        if (!py::isinstance<py::int_>(stream)) {
-            throw py::type_error("__dlpack__: stream must be None or int");
+        if (!nb::isinstance<nb::int_>(stream)) {
+            throw nb::type_error("__dlpack__: stream must be None or int");
         }
-        auto const s = py::cast<std::intptr_t>(stream);
+        auto const s = nb::cast<std::intptr_t>(stream);
         if (s < -1) {
             // DLPack permits stream >= -1; smaller values would otherwise be
             // reinterpreted as a (garbage) stream handle
-            throw py::value_error(
+            throw nb::value_error(
                 "__dlpack__: stream must be None or an int >= -1");
         }
         if (s == -1) { return; }  // consumer requests no synchronization
 #if defined(AMREX_USE_CUDA)
         if (s == 0) {
-            throw py::value_error(
+            throw nb::value_error(
                 "__dlpack__: stream=0 is ambiguous on CUDA per the DLPack "
                 "spec; use None, 1, or 2");
         }
 #elif defined(AMREX_USE_HIP)
         if (s == 1 || s == 2) {
-            throw py::value_error(
+            throw nb::value_error(
                 "__dlpack__: stream=1 and stream=2 are not supported on ROCm "
                 "per the DLPack spec; use None, 0, or a stream handle");
         }
@@ -283,7 +304,7 @@ namespace
      * Only for the zero-copy path: a copy already fully synchronizes the
      * producer stream, so its callers use check_stream() instead.
      */
-    void handle_stream (py::object const& stream, DLDevice const& device)
+    void handle_stream (nb::object const& stream, DLDevice const& device)
     {
         check_stream(stream, device);
 
@@ -307,7 +328,7 @@ namespace
         }
 
 #if defined(AMREX_USE_CUDA)
-        auto const s = py::cast<std::intptr_t>(stream);
+        auto const s = nb::cast<std::intptr_t>(stream);
         if (s == -1) { return; }  // consumer requests no synchronization
         cudaStream_t const consumer =
             (s == 1) ? cudaStreamLegacy :
@@ -344,7 +365,7 @@ namespace
         AMREX_CUDA_SAFE_CALL(cudaEventDestroy(event));
         set_device(consumer_device);
 #elif defined(AMREX_USE_HIP)
-        auto const s = py::cast<std::intptr_t>(stream);
+        auto const s = nb::cast<std::intptr_t>(stream);
         if (s == -1) { return; }  // consumer requests no synchronization
         hipStream_t const consumer =
             (s == 0) ? hipStream_t{nullptr} :  // default stream
@@ -383,7 +404,7 @@ namespace
     {
         bool const row_major = is_compact_row_major(info);
         if (!row_major && !is_compact_column_major(info)) {
-            throw py::buffer_error(
+            throw nb::buffer_error(
                 "__dlpack__: copying a non-contiguous tensor is not supported");
         }
         auto const n = numel(info.shape);
@@ -455,7 +476,7 @@ namespace
         info.data = buf;
         return [arena, buf] () { arena->free(buf); };
 #else
-        throw py::buffer_error(
+        throw nb::buffer_error(
             "__dlpack__: cannot copy memory of a device type this build "
             "does not support");
 #endif
@@ -577,8 +598,8 @@ namespace pyAMReX::dlpack
         return DLDevice{kDLCPU, 0};
     }
 
-    py::capsule make_dlpack_capsule (
-        py::object producer,
+    nb::capsule make_dlpack_capsule (
+        nb::object producer,
         DLPackInfo info,
         bool versioned,
         bool copied,
@@ -615,8 +636,8 @@ namespace pyAMReX::dlpack
                 }
                 if (copied) { mt.flags |= DLPACK_FLAG_BITMASK_IS_COPIED; }
                 mt.dl_tensor = tensor;
-                return py::capsule(&mt, "dltensor_versioned",
-                                   &capsule_destructor_versioned);
+                return make_capsule(&mt, "dltensor_versioned",
+                                    &capsule_destructor_versioned);
             } else {
                 auto& mt = h->legacy;
                 mt.manager_ctx = h;
@@ -624,7 +645,7 @@ namespace pyAMReX::dlpack
                 // the legacy struct cannot communicate read_only; like
                 // __array_interface__, such exports are marked writable
                 mt.dl_tensor = tensor;
-                return py::capsule(&mt, "dltensor", &capsule_destructor_legacy);
+                return make_capsule(&mt, "dltensor", &capsule_destructor_legacy);
             }
         } catch (...) {
             destroy_holder(h);
@@ -632,13 +653,13 @@ namespace pyAMReX::dlpack
         }
     }
 
-    py::capsule dlpack_export (
-        py::object producer,
+    nb::capsule dlpack_export (
+        nb::object producer,
         DLPackInfo info,
-        py::object const& stream,
-        py::object const& max_version,
-        py::object const& dl_device,
-        py::object const& copy)
+        nb::object const& stream,
+        nb::object const& max_version,
+        nb::object const& dl_device,
+        nb::object const& copy)
     {
         bool const versioned = want_versioned_capsule(max_version);
         auto const requested_device = parse_dl_device(dl_device);
@@ -655,7 +676,7 @@ namespace pyAMReX::dlpack
         if (!same_device) {
             if (requested_device->device_type != kDLCPU ||
                 requested_device->device_id != 0) {
-                throw py::buffer_error(
+                throw nb::buffer_error(
                     "__dlpack__: exporting to a different device is only "
                     "supported for dl_device=(kDLCPU, 0)");
             }
@@ -666,7 +687,7 @@ namespace pyAMReX::dlpack
                 // collapses host-accessible shared USM into kDLOneAPI/kDLROCM.
                 info.device = DLDevice{kDLCPU, 0};
             } else if (copy_request.has_value() && !copy_request.value()) {
-                throw py::buffer_error(
+                throw nb::buffer_error(
                     "__dlpack__: dl_device requests a device-to-host "
                     "transfer, which requires a copy, but copy=False was "
                     "passed");
@@ -693,7 +714,7 @@ namespace pyAMReX::dlpack
             free_data = make_copy(info, to_host);
             // the copy fully belongs to the consumer: no need to keep the
             // producer object alive
-            producer = py::object();
+            producer = nb::object();
         } else {
             handle_stream(stream, info.device);
         }
@@ -704,9 +725,9 @@ namespace pyAMReX::dlpack
 }
 
 
-void init_DLPack (py::module& m)
+void init_DLPack (nb::module_& m)
 {
-    py::native_enum<DLDeviceType>(m, "DLDeviceType", "enum.IntEnum")
+    nb::enum_<DLDeviceType>(m, "DLDeviceType", nb::is_arithmetic())
         .value("kDLCPU", DLDeviceType::kDLCPU)
         .value("kDLCUDA", DLDeviceType::kDLCUDA)
         .value("kDLCUDAHost", DLDeviceType::kDLCUDAHost)
@@ -723,6 +744,5 @@ void init_DLPack (py::module& m)
         .value("kDLHexagon", DLDeviceType::kDLHexagon)
         .value("kDLMAIA", DLDeviceType::kDLMAIA)
         .export_values()
-        .finalize()
     ;
 }

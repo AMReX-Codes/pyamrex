@@ -227,6 +227,28 @@ def test_ptile_aos():
     assert np.array_equal(cpus, np.array([100, 100, 100, 100, 100]))
 
 
+@pytest.mark.skipif(
+    amr.Config.gpu_backend != "CUDA", reason="Requires AMReX_GPU_BACKEND=CUDA"
+)
+def test_pack_unpack_reject_device_arrays():
+    """These functions run on the host and must not read a device pointer."""
+    cp = pytest.importorskip("cupy")
+
+    idcpu = cp.zeros(4, dtype=cp.uint64)
+    with pytest.raises(TypeError):
+        amr.unpack_ids(idcpu)
+    with pytest.raises(TypeError):
+        amr.unpack_cpus(idcpu)
+    with pytest.raises(TypeError):
+        amr.pack_ids(idcpu, np.ones(4, dtype=np.int64))
+    with pytest.raises(TypeError):
+        amr.pack_ids(np.zeros(4, dtype=np.uint64), cp.ones(4, dtype=cp.int64))
+    with pytest.raises(TypeError):
+        amr.pack_cpus(idcpu, np.ones(4, dtype=np.int32))
+    with pytest.raises(TypeError):
+        amr.pack_cpus(np.zeros(4, dtype=np.uint64), cp.ones(4, dtype=cp.int32))
+
+
 def test_ptile_pack_strides():
     """Only writes to the elements that the target shows, however they are stored"""
     ids = np.array([1, 2, 3], dtype=np.int64)

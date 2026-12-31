@@ -408,3 +408,9 @@ def test_smallmatrix_rangecheck():
         m66[6, 7]
     with pytest.raises(RuntimeError):
         m66[7, 6]
+
+
+def test_set_val_returns_the_same_matrix():
+    sm = amr.SmallMatrix_6x6_F_SI1_double()
+    assert sm.set_val(2.0) is sm
+    assert sm[1, 1] == 2.0

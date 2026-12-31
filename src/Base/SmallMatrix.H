@@ -36,36 +36,36 @@ namespace
         amrex::Order ORDER = amrex::Order::F,
         int StartIndex = 0
     >
-    py::dict
+    nb::dict
     array_interface (amrex::SmallMatrix<T, NRows, NCols, ORDER, StartIndex> const & m)
     {
         using namespace amrex;
 
-        auto d = py::dict();
-        auto const shape = py::make_tuple(py::ssize_t(NRows), py::ssize_t(NCols));
+        auto d = nb::dict();
+        auto const shape = nb::make_tuple(nb::ssize_t(NRows), nb::ssize_t(NCols));
         // buffer protocol strides are in bytes
-        auto const strides = ORDER == Order::F ? py::make_tuple(
-            py::ssize_t(sizeof(T)),  // fastest varying index
-            py::ssize_t(sizeof(T) * NRows)
-        ) : py::make_tuple(
-            py::ssize_t(sizeof(T) * NCols),
-            py::ssize_t(sizeof(T))  // fastest varying index
+        auto const strides = ORDER == Order::F ? nb::make_tuple(
+            nb::ssize_t(sizeof(T)),  // fastest varying index
+            nb::ssize_t(sizeof(T) * NRows)
+        ) : nb::make_tuple(
+            nb::ssize_t(sizeof(T) * NCols),
+            nb::ssize_t(sizeof(T))  // fastest varying index
         );
         bool const read_only = false;  // note: we could decide on is_not_const,
                                        // but many libs, e.g. PyTorch, do not
                                        // support read-only and will raise
                                        // warnings, casting to read-write
-        d["data"] = py::make_tuple(std::intptr_t(&m.template get<0>()), read_only);
+        d["data"] = nb::make_tuple(std::intptr_t(&m.template get<0>()), read_only);
         // note: if we want to keep the same global indexing with non-zero
         //       box small_end as in AMReX, then we can explore playing with
         //       this offset as well
         //d["offset"] = 0;         // default
-        //d["mask"] = py::none();  // default
+        //d["mask"] = nb::none();  // default
 
         d["shape"] = shape;
         // we could also set this after checking the strides are C-style contiguous:
         //if (is_contiguous<T>(shape, strides))
-        //    d["strides"] = py::none();  // C-style contiguous
+        //    d["strides"] = nb::none();  // C-style contiguous
         //else
         d["strides"] = strides;
 
@@ -81,7 +81,7 @@ namespace
     }
 
     template<class SM>
-    void add_matrix_methods (py::class_<SM> & py_sm)
+    void add_matrix_methods (nb::class_<SM> & py_sm)
     {
         using T = typename SM::value_type;
         using T_no_cv = std::remove_cv_t<T>;
@@ -92,16 +92,16 @@ namespace
         py_sm
             .def("dot", &SM::dot)
             .def("prod", &SM::product)  // NumPy name
-            .def("set_val", &SM::setVal)
+            .def("set_val", &SM::setVal, nb::rv_policy::none)
             .def("sum", &SM::sum)
-            .def_property_readonly("T", &SM::transpose)   // NumPy name
+            .def_prop_ro("T", &SM::transpose)   // NumPy name
 
             // operators
-            .def(py::self + py::self)
-            .def(py::self - py::self)
-            .def(py::self * amrex::Real())
-            .def(amrex::Real() * py::self)
-            .def(-py::self)
+            .def(nb::self + nb::self)
+            .def(nb::self - nb::self)
+            .def(nb::self * amrex::Real())
+            .def(amrex::Real() * nb::self)
+            .def(-nb::self)
 
             // getter
             .def("__getitem__", [](SM & sm, std::array<int, 2> const & key){
@@ -145,7 +145,7 @@ namespace
     }
 
     template<class T_SV>
-    void add_get_set_Vector (py::class_<T_SV> &py_v)
+    void add_get_set_Vector (nb::class_<T_SV> &py_v)
     {
         using self = T_SV;
         using T = typename T_SV::value_type;
@@ -166,18 +166,15 @@ namespace
     }
 
     template<class SM>
-    py::class_<SM>
-    make_SmallMatrix_or_Vector (py::module &m, std::string typestr)
+    nb::class_<SM>
+    make_SmallMatrix_or_Vector (nb::module_ &m, std::string typestr)
     {
         using namespace amrex;
 
-        // If this type was already registered (e.g., a shared vector type
-        // between different matrix sizes), return the existing binding.
-        if (auto *tinfo = py::detail::get_type_info(typeid(SM))) {
-            return py::reinterpret_borrow<py::class_<SM>>(
-                py::handle(reinterpret_cast<PyObject*>(tinfo->type))
-            );
-        }
+        // A vector specialization can be shared by several matrix bindings.
+        // Use nanobind's documented public type registry to reuse it.
+        if (nb::handle registered = nb::type<SM>(); registered.is_valid())
+            return nb::borrow<nb::class_<SM>>(registered);
 
         using T = typename SM::value_type;
         using T_no_cv = std::remove_cv_t<T>;
@@ -186,14 +183,14 @@ namespace
         static constexpr Order ordering = SM::ordering;
         static constexpr int starting_index = SM::starting_index;
 
-        // dispatch simpler via: py::format_descriptor<T>::format() naming
+        // dispatch simpler via: pyAMReX::array_typestr<T>() naming
         // but note the _const suffix that might be needed
         auto const sm_name = std::string("SmallMatrix_")
             .append(std::to_string(row_size)).append("x").append(std::to_string(column_size))
             .append("_").append(ordering == Order::F ? "F" : "C")
             .append("_SI").append(std::to_string(starting_index))
             .append("_").append(typestr);
-        py::class_< SM > py_sm(m, sm_name.c_str());
+        nb::class_< SM > py_sm(m, sm_name.c_str());
         py_sm
             .def("__repr__",
                 [](SM const & sm) {
@@ -215,16 +212,16 @@ namespace
                  }
             )
 
-            .def_property_readonly("size", [](SM const &){ return SM::row_size * SM::column_size; })
-            .def_property_readonly("row_size", [](SM const &){ return SM::row_size; })
-            .def_property_readonly("column_size", [](SM const &){ return SM::column_size; })
-            .def_property_readonly("order", [](SM const &){ return SM::ordering == Order::F ? "F" : "C"; })  // NumPy name
-            .def_property_readonly("starting_index", [](SM const &){ return SM::starting_index; })
+            .def_prop_ro("size", [](SM const &){ return SM::row_size * SM::column_size; })
+            .def_prop_ro("row_size", [](SM const &){ return SM::row_size; })
+            .def_prop_ro("column_size", [](SM const &){ return SM::column_size; })
+            .def_prop_ro("order", [](SM const &){ return SM::ordering == Order::F ? "F" : "C"; })  // NumPy name
+            .def_prop_ro("starting_index", [](SM const &){ return SM::starting_index; })
 
             .def_static("zero", [](){ return SM::Zero(); })
 
-            .def(py::init([](){ return SM{}; }))  // zero-init
-            .def(py::init<SM const &>())          // copy-init
+            .def("__init__", [](SM * self) { new (self) SM{}; })  // zero-init
+            .def(nb::init<SM const &>())          // copy-init
 
             /* init from a numpy or other buffer protocol array: copy
              *
@@ -232,43 +229,41 @@ namespace
              * source and of this matrix are. Same as in the C++ constructor of SmallMatrix,
              * nested lists are rows.
              */
-            .def(py::init([](pyAMReX::aligned_array_t<T> const & arr)
+            .def("__init__", [](SM * self, pyAMReX::array_like<T> const & source)
             {
+                pyAMReX::HostArray<T_no_cv> const arr(source);
                 constexpr bool is_vector = SM::column_size == 1 || SM::row_size == 1;
                 constexpr int start = SM::starting_index;
 
-                auto sm = std::make_unique< SM >();
+                new (self) SM{};
 
                 if constexpr (is_vector) {
-                    if (arr.ndim() == 1) {
-                        if (arr.size() != SM::column_size * SM::row_size)
+                    if (arr.shape.size() == 1) {
+                        if (arr.size != SM::column_size * SM::row_size)
                             throw std::runtime_error("Array size mismatch: Expected " + std::to_string(SM::column_size * SM::row_size) +
-                                                     " elements, but passed " + std::to_string(arr.size()) + " elements.");
-                        auto const src = arr.template unchecked<1>();
+                                                     " elements, but passed " + std::to_string(arr.size) + " elements.");
                         for (int i = 0; i < SM::column_size * SM::row_size; ++i) {
-                            (*sm)(i + start) = src(i);
+                            (*self)(i + start) = *arr.ptr(i);
                         }
-                        return sm;
+                        return;
                     }
                 }
 
-                if (arr.ndim() != 2)
+                if (arr.shape.size() != 2)
                     throw std::runtime_error("The SmallMatrix to create is " + std::string(is_vector ? "1D or 2D" : "2D") +
-                                             ", but the passed array is " + std::to_string(arr.ndim()) + "D.");
-                if (arr.shape(0) != SM::row_size || arr.shape(1) != SM::column_size)
+                                             ", but the passed array is " + std::to_string(arr.shape.size()) + "D.");
+                if (arr.shape[0] != SM::row_size || arr.shape[1] != SM::column_size)
                     throw std::runtime_error("Array shape mismatch: Expected (" +
                                              std::to_string(SM::row_size) + ", " + std::to_string(SM::column_size) +
                                              ") for (rows, columns), but passed (" +
-                                             std::to_string(arr.shape(0)) + ", " + std::to_string(arr.shape(1)) + ").");
-                auto const src = arr.template unchecked<2>();
+                                             std::to_string(arr.shape[0]) + ", " + std::to_string(arr.shape[1]) + ").");
                 for (int i = 0; i < SM::row_size; ++i) {
                     for (int j = 0; j < SM::column_size; ++j) {
-                        (*sm)(i + start, j + start) = src(i, j);
+                        (*self)(i + start, j + start) = *arr.ptr(i, j);
                     }
                 }
 
-                return sm;
-            }),
+            },
             "Copy from an array or nested lists, e.g., a NumPy array.\n\n"
             "The source is indexed as [row, column], like this matrix, whatever the memory layout "
             "of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another "
@@ -281,7 +276,7 @@ namespace
 
             // CPU: __array_interface__ v3
             // https://numpy.org/doc/stable/reference/arrays.interface.html
-            .def_property_readonly("__array_interface__", [](SM const & sm) {
+            .def_prop_ro("__array_interface__", [](SM const & sm) {
                 return array_interface(sm);
             })
 
@@ -295,7 +290,7 @@ namespace
 
             // Nvidia GPUs: __cuda_array_interface__ v3
             // https://numba.readthedocs.io/en/latest/cuda/cuda_array_interface.html
-            .def_property_readonly("__cuda_array_interface__", [](SM const & sm)
+            .def_prop_ro("__cuda_array_interface__", [](SM const & sm)
             {
                 auto d = array_interface(sm);
 
@@ -310,7 +305,7 @@ namespace
                 //   2: The per-thread default stream.
                 //   Any other integer: a cudaStream_t represented as a Python integer.
                 //   When None, no synchronization is required.
-                d["stream"] = py::none();
+                d["stream"] = nb::none();
 
                 d["version"] = 3;
                 return d;
@@ -331,7 +326,7 @@ namespace
                 dlpack::DLPackInfo info;
                 info.data = const_cast<void*>(
                     static_cast<void const*>(&sm.template get<0>()));
-                // SmallMatrix data lives in the pybind11-owned object itself
+                // SmallMatrix data lives in the nanobind-owned object itself
                 // (host memory); the capsule's producer reference keeps the
                 // stack value type alive
                 info.device = DLDevice{kDLCPU, 0};
@@ -368,7 +363,7 @@ namespace pyAMReX
         amrex::Order ORDER = amrex::Order::F,
         int StartIndex = 0
     >
-    void make_SmallMatrix (py::module &m, std::string typestr)
+    void make_SmallMatrix (nb::module_ &m, std::string typestr)
     {
         using namespace amrex;
 
@@ -381,13 +376,13 @@ namespace pyAMReX
         using ColVec = SmallMatrix<T, NCols, 1, Order::F, StartIndex>;
         using RowVec = SmallMatrix<T, 1, NRows, Order::F, StartIndex>;
 
-        py::class_<SM> py_sm = make_SmallMatrix_or_Vector<SM>(m, typestr);
-        py::class_<ColVec> py_svc = make_SmallMatrix_or_Vector<ColVec>(m, typestr);
-        py::class_<RowVec> py_svr = make_SmallMatrix_or_Vector<RowVec>(m, typestr);
+        nb::class_<SM> py_sm = make_SmallMatrix_or_Vector<SM>(m, typestr);
+        nb::class_<ColVec> py_svc = make_SmallMatrix_or_Vector<ColVec>(m, typestr);
+        nb::class_<RowVec> py_svr = make_SmallMatrix_or_Vector<RowVec>(m, typestr);
 
         // methods, getter, setter
         if constexpr (NRows != NCols) {
-            py::class_<SM_T> py_sm_T = make_SmallMatrix_or_Vector<SM_T>(m, typestr);
+            nb::class_<SM_T> py_sm_T = make_SmallMatrix_or_Vector<SM_T>(m, typestr);
             add_matrix_methods(py_sm_T);
         }
         add_matrix_methods(py_sm);
@@ -395,7 +390,7 @@ namespace pyAMReX
         // operators for matrix-matrix (square matrices only)
         if constexpr (NRows == NCols) {
             py_sm
-                .def(py::self * py::self)
+                .def(nb::self * nb::self)
             ;
         }
         // For non-square matrices, the output vectors have different
@@ -406,8 +401,8 @@ namespace pyAMReX
             using OutColVec = SmallMatrix<T, NRows, 1, Order::F, StartIndex>;
             using OutRowVec = SmallMatrix<T, 1, NCols, Order::F, StartIndex>;
 
-            py::class_<OutColVec> py_svoc = make_SmallMatrix_or_Vector<OutColVec>(m, typestr);
-            py::class_<OutRowVec> py_svor = make_SmallMatrix_or_Vector<OutRowVec>(m, typestr);
+            nb::class_<OutColVec> py_svoc = make_SmallMatrix_or_Vector<OutColVec>(m, typestr);
+            nb::class_<OutRowVec> py_svor = make_SmallMatrix_or_Vector<OutRowVec>(m, typestr);
 
             // methods, getter, setter
             add_matrix_methods(py_svoc);
@@ -421,8 +416,8 @@ namespace pyAMReX
 
         // operators for matrix-vector & vector-matrix
         py_sm
-            .def(py::self * ColVec())
-            .def(RowVec() * py::self)
+            .def(nb::self * ColVec())
+            .def(RowVec() * nb::self)
         ;
     }
 }

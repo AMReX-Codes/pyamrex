@@ -41,7 +41,7 @@ jobs:
       with:
         # Intentionally the lowest supported Python version. The committed .pyi
         # stubs are generated here and emitted types are fw compatible.
-        python-version: '3.11'
+        python-version: '3.12'
 
     - name: Dependencies
       run: |
@@ -65,11 +65,12 @@ jobs:
 
         python3 -m pip install -U pip setuptools[core] wheel
         python3 -m pip install -U mpi4py pytest pre-commit
-        # pybind11 v3 annotates DLPack __dlpack__ as typing_extensions.CapsuleType
-        # on Python < 3.13; pybind11-stubgen must be able to import it to resolve
-        # the signature (CapsuleType was added in typing_extensions 4.12)
+        # nanobind annotates DLPack __dlpack__ capsules as
+        # typing_extensions.CapsuleType on Python < 3.13
+        # (CapsuleType was added in typing_extensions 4.12)
         python3 -m pip install -U "typing_extensions>=4.12"
-        python3 -m pip install -U "pybind11-stubgen==3.0.0"
+        # stub generator: same version as used in the bindings
+        python3 -m pip install -U "nanobind==$(jq -r '.version_nanobind_min | ltrimstr("v")' dependencies.json)"
         cmake -S . -B build -DAMReX_SPACEDIM="1;2;3" -DAMReX_EB=ON -DpyAMReX_IPO=OFF
         cmake --build build -j 4 --target pip_install
 
@@ -93,6 +94,14 @@ jobs:
     - name: Unit tests
       run: |
         mpiexec -np 1 python3 -m pytest tests/
+
+    - name: Downstream nanobind integration
+      run: |
+        cmake --install build --prefix "${PWD}/build/downstream-install"
+        cmake -S tests/downstream_nanobind -B build/downstream-nanobind \
+          -DCMAKE_PREFIX_PATH="${PWD}/build/downstream-install"
+        cmake --build build/downstream-nanobind -j 4
+        ctest --test-dir build/downstream-nanobind --output-on-failure
 
     - uses: stefanzweifel/git-auto-commit-action@d0b01107b5db882071f96de5dd4b54961ea93f4c # v7.2.1
       name: Commit Updated Stub Files

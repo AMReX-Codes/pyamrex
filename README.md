@@ -54,10 +54,10 @@ If you just want to use CMake to build the project, jump into sections *1. Intro
 pyAMReX depends on the following popular third party software.
 
 - a mature [C++20](https://en.wikipedia.org/wiki/C%2B%2B20) compiler, e.g., GCC 12+, Clang 14, NVCC 12.4, MSVC 19.39 or newer
-- [CMake 3.24.0+](https://cmake.org)
+- [CMake 3.26.0+](https://cmake.org)
 - [AMReX *development*](https://amrex-codes.github.io): we automatically download and compile a copy of AMReX
-- [pybind11](https://github.com/pybind/pybind11/) 3.0.0+: we automatically download and compile a copy of pybind11 ([new BSD](https://github.com/pybind/pybind11/blob/master/LICENSE))
-  - [Python](https://python.org) 3.11+
+- [nanobind](https://github.com/wjakob/nanobind/) 3.1.0+: we automatically download and compile a copy of nanobind ([BSD 3-Clause](https://github.com/wjakob/nanobind/blob/master/LICENSE))
+  - [Python](https://python.org) 3.12+
   - [Numpy](https://numpy.org) 1.15+
 
 Optional dependencies include:
@@ -89,7 +89,7 @@ brew update
 brew install ccache cmake libomp mpi4py numpy open-mpi python
 ```
 
-Now, `cmake --version` should be at version 3.24.0 or newer.
+Now, `cmake --version` should be at version 3.26.0 or newer.
 
 Or go:
 ```bash
@@ -180,11 +180,15 @@ If you are using the pip-driven install, selected [AMReX CMake options](https://
 | `AMREX_REPO`                 | `https://github.com/AMReX-Codes/amrex.git` | Repository URI to pull and build AMReX from                  |
 | `AMREX_BRANCH`               | `development`                              | Repository branch for `AMREX_REPO`                           |
 | `AMREX_INTERNAL`             | **ON**/OFF                                 | Needs a pre-installed AMReX library if set to `OFF`          |
-| `PYBIND11_INTERNAL`          | **ON**/OFF                                 | Needs a pre-installed pybind11 library if set to `OFF`       |
+| `NANOBIND_INTERNAL`         | **ON**/OFF                                 | Needs a pre-installed nanobind package if set to `OFF`       |
+| `NANOBIND_SRC`              | *None*                                     | Absolute path to a local nanobind source tree                |
+| `NANOBIND_REPO`             | `https://github.com/wjakob/nanobind.git`   | Repository URI to pull and build nanobind from               |
+| `NANOBIND_BRANCH`           | `v3.1.0`                                  | Repository branch for `NANOBIND_REPO`                        |
 | `CMAKE_BUILD_PARALLEL_LEVEL` | 2                                          | Number of parallel build threads                             |
 | `PYAMREX_LIBDIR`             | *None*                                     | If set, search for pre-built a pyAMReX library               |
 | `PYAMREX_CCACHE`             | **ON**/OFF                                 | Search and use CCache to speed up rebuilds                   |
 | `PYAMREX_IPO`                | **ON**/OFF                                 | Compile with interprocedural/link optimization (IPO/LTO)     |
+| `PYAMREX_PYTHON_ABI`         | **STABLE**/VERSION                         | One build for Python 3.12+ or only for this Python version   |
 | `PY_PIP_OPTIONS`             | `-v`                                       | Additional options for ``pip``, e.g., ``-vvv;-q``            |
 | `PY_PIP_INSTALL_OPTIONS`     | *None*                                     | Additional options for ``pip install``, e.g., ``--user;-q``  |
 
@@ -195,16 +199,17 @@ Furthermore, pyAMReX adds a few selected CMake build options:
 | `AMReX_SPACEDIM`             | **3**, use `"1;2;3"` for all               | Dimension(s) of AMReX as a ``;``-separated list               |
 | `pyAMReX_CCACHE`             | **ON**/OFF                                 | Search and use CCache to speed up rebuilds                    |
 | `pyAMReX_IPO`                | **ON**/OFF                                 | Compile with interprocedural/link optimization (IPO/LTO)      |
+| `pyAMReX_PYTHON_ABI`         | **STABLE**/VERSION                         | One build for Python 3.12+ or only for this Python version    |
 | `pyAMReX_INSTALL`            | **ON**/OFF                                 | Enable install targets for pyAMReX                            |
 | `PY_PIP_BUILD_ISOLATION`     | ON/**OFF**                                 | Build the Python wheel in an isolated build environment       |
 | `pyAMReX_amrex_src`          | *None*                                     | Absolute path to AMReX source directory (preferred if set)    |
 | `pyAMReX_amrex_internal`     | **ON**/OFF                                 | Needs a pre-installed AMReX library if set to `OFF`           |
 | `pyAMReX_amrex_repo`         | `https://github.com/AMReX-Codes/amrex.git` | Repository URI to pull and build AMReX from                   |
 | `pyAMReX_amrex_branch`       | `development`                              | Repository branch for `pyAMReX_amrex_repo`                    |
-| `pyAMReX_pybind11_src`       | *None*                                     | Absolute path to pybind11 source directory (preferred if set) |
-| `pyAMReX_pybind11_internal`  | **ON**/OFF                                 | Needs a pre-installed pybind11 library if set to `OFF`        |
-| `pyAMReX_pybind11_repo`      | `https://github.com/pybind/pybind11.git`   | Repository URI to pull and build pybind11 from                |
-| `pyAMReX_pybind11_branch`    | `v3.0.0`                                   | Repository branch for `pyAMReX_pybind11_repo`                 |
+| `pyAMReX_nanobind_src`       | *None*                                     | Absolute path to nanobind source directory (preferred if set) |
+| `pyAMReX_nanobind_internal`  | **ON**/OFF                                 | Needs a pre-installed nanobind package if set to `OFF`        |
+| `pyAMReX_nanobind_repo`      | `https://github.com/wjakob/nanobind.git`   | Repository URI to pull and build nanobind from                |
+| `pyAMReX_nanobind_branch`    | `v3.1.0`                                  | Repository branch for `pyAMReX_nanobind_repo`                 |
 | `Python_EXECUTABLE`          | (newest found)                             | Path to Python executable                                     |
 
 As one example, one can also build against a local AMReX copy.

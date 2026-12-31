@@ -9,26 +9,26 @@
 #include <string>
 
 
-void init_AMReX(py::module& m)
+void init_AMReX(nb::module_& m)
 {
     using namespace amrex;
 
-    py::class_<AMReX>(m, "AMReX")
+    nb::class_<AMReX>(m, "AMReX")
         .def_static("empty", &AMReX::empty)
         .def_static("size", &AMReX::size)
         .def_static("erase", &AMReX::erase)
         .def_static("top", &AMReX::top,
-                    py::return_value_policy::reference)
+                    nb::rv_policy::reference)
     ;
 
     m.def("initialize",
-          [](const py::list args) {
+          [](const nb::list args) {
               Vector<std::string> cargs{"amrex"};
               Vector<char*> argv;
 
               // Populate the "command line"
               for (const auto& v: args)
-                  cargs.push_back(v.cast<std::string>());
+                  cargs.push_back(nb::cast<std::string>(v));
               for (auto& v: cargs)
                   argv.push_back(&v[0]);
               int argc = argv.size();
@@ -42,7 +42,7 @@ void init_AMReX(py::module& m)
               const bool build_parm_parse = (cargs.size() > 1);
               // TODO: handle version with MPI
               return Initialize(argc, tmp, build_parm_parse);
-          }, py::return_value_policy::reference,
+          }, nb::rv_policy::reference,
           "Initialize AMReX library");
 
     m.def("initialized", &Initialized,
@@ -58,7 +58,7 @@ void init_AMReX(py::module& m)
         // This is a convenience helper/bandage for making work with Python
         // garbage collectors in various implementations more easy.
         // https://github.com/AMReX-Codes/pyamrex/issues/81
-        auto m_gc = py::module::import("gc");
+        auto m_gc = nb::module_::import_("gc");
         auto collect = m_gc.attr("collect");
         collect();
     };

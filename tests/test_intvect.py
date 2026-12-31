@@ -159,3 +159,16 @@ def test_iv_iter():
 def test_iv_d_decl():
     iv = amr.IntVect(*amr.d_decl(1, 2, 3))
     assert iv == amr.IntVect(1, 2, 3)
+
+
+def test_iv_in_place_operators_keep_identity():
+    iv = amr.IntVect(2)
+    alias = iv
+
+    iv += 4
+    iv -= amr.IntVect(2)
+    iv *= 6
+    iv /= 3
+
+    assert iv is alias
+    assert alias == amr.IntVect(8)

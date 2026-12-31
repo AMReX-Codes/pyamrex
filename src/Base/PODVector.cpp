@@ -26,14 +26,14 @@ namespace
      * https://numpy.org/doc/stable/reference/arrays.interface.html
      */
     template <class T, class Allocator = std::allocator<T> >
-    py::dict
+    nb::dict
     array_interface(PODVector<T, Allocator> const & podvector)
     {
-        auto d = py::dict();
+        auto d = nb::dict();
         bool const read_only = false;
-        d["data"] = py::make_tuple(std::intptr_t(podvector.dataPtr()), read_only);
-        d["shape"] = py::make_tuple(podvector.size());
-        d["strides"] = py::none();
+        d["data"] = nb::make_tuple(std::intptr_t(podvector.dataPtr()), read_only);
+        d["shape"] = nb::make_tuple(podvector.size());
+        d["strides"] = nb::none();
         d["typestr"] = pyAMReX::array_typestr<T>();
         d["version"] = 3;
         return d;
@@ -76,7 +76,7 @@ namespace
             index += size;
         }
         if (index < 0 || index >= size) {
-            throw py::index_error("PODVector index out of range");
+            throw nb::index_error("PODVector index out of range");
         }
         return static_cast<std::size_t>(index);
     }
@@ -128,24 +128,45 @@ namespace
      * (and raises IndexError) instead of failing the argument conversion.
      */
     inline std::size_t
-    check_copy_range(py::ssize_t const offset, std::size_t const n, std::size_t const size)
+    check_copy_range(nb::ssize_t const offset, std::size_t const n, std::size_t const size)
     {
         if (offset < 0 || static_cast<std::size_t>(offset) > size ||
             n > size - static_cast<std::size_t>(offset)) {
-            throw py::index_error(
+            std::string const msg =
                 "copy_from: cannot copy " + std::to_string(n) +
                 " elements at offset " + std::to_string(offset) +
                 " into a PODVector of size " + std::to_string(size) +
-                "; resize it first");
+                "; resize it first";
+            throw nb::index_error(msg.c_str());
         }
         return static_cast<std::size_t>(offset);
     }
 
-    /** Copy a host (NumPy) array into ``podvector[offset:offset+len(arr)]``.
+    /** View an array-like as contiguous, 1-D host array of element type ``T``.
      *
-     * The source array is normalized on the host by pybind11
-     * (``c_style | forcecast``): a non-contiguous or differently-typed input
-     * is staged into a contiguous, ``T``-typed temporary before the copy.
+     * The input is normalized on the host by ``numpy.asarray``: only a
+     * non-contiguous or differently-typed input is staged into a temporary.
+     */
+    template <class T>
+    nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>
+    as_contiguous_1d(nb::object const & input, char const * const caller)
+    {
+        auto const dtype = pyAMReX::array_typestr<T>();
+        nb::object const normalized = nb::module_::import_("numpy").attr("asarray")(
+            input,
+            nb::arg("dtype") = nb::str(dtype.c_str()),
+            nb::arg("order") = "C");
+        if (nb::cast<int>(normalized.attr("ndim")) != 1) {
+            std::string const msg = std::string(caller) + ": expected a 1-D array";
+            throw nb::value_error(msg.c_str());
+        }
+        return nb::cast<
+            nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>
+        >(normalized);
+    }
+
+    /** Copy ``n`` contiguous host elements into ``podvector[offset:offset+n]``.
+     *
      * The destination is filled with a single contiguous transfer: a host
      * copy for host-accessible allocators, or
      * ``Gpu::copyAsync(hostToDevice, ...)`` for device memory.  This keeps
@@ -153,22 +174,16 @@ namespace
      */
     template <class T, class Allocator>
     void
-    copy_from_numpy(
+    copy_from_host(
         PODVector<T, Allocator> & podvector,
-        py::array_t<T, py::array::c_style | py::array::forcecast> const & arr,
-        py::ssize_t const signed_offset)
+        T const * const src,
+        std::size_t const n,
+        std::size_t const offset)
     {
-        auto const buf = arr.request();
-        if (buf.ndim != 1) {
-            throw py::value_error("copy_from: expected a 1-D array");
-        }
-        auto const n = static_cast<std::size_t>(buf.shape[0]);
-        auto const offset = check_copy_range(signed_offset, n, podvector.size());
         if (n == 0) {
             return;
         }
 
-        auto const * src = static_cast<T const *>(buf.ptr);
 #ifdef AMREX_USE_GPU
         if (!is_host_accessible(podvector)) {
             Gpu::copyAsync(
@@ -187,6 +202,23 @@ namespace
         std::copy(src, src + n, podvector.begin() + offset);
     }
 
+    /** Copy a host (NumPy) array into ``podvector[offset:offset+len(arr)]``.
+     *
+     * The source array is normalized on the host, see as_contiguous_1d.
+     */
+    template <class T, class Allocator>
+    void
+    copy_from_numpy(
+        PODVector<T, Allocator> & podvector,
+        nb::object const & input,
+        nb::ssize_t const signed_offset)
+    {
+        auto const arr = as_contiguous_1d<T>(input, "copy_from");
+        auto const n = static_cast<std::size_t>(arr.shape(0));
+        auto const offset = check_copy_range(signed_offset, n, podvector.size());
+        copy_from_host(podvector, arr.data(), n, offset);
+    }
+
     /** Create a new PODVector with a copy of a host (NumPy) array.
      *
      * Always copies: a ``PODVector`` owns its memory through its allocator,
@@ -194,14 +226,12 @@ namespace
      */
     template <class T, class Allocator>
     PODVector<T, Allocator>
-    from_numpy(py::array_t<T, py::array::c_style | py::array::forcecast> const & arr)
+    from_numpy(nb::object const & input)
     {
-        auto const buf = arr.request();
-        if (buf.ndim != 1) {
-            throw py::value_error("from_numpy: expected a 1-D array");
-        }
-        PODVector<T, Allocator> podvector(static_cast<std::size_t>(buf.shape[0]));
-        copy_from_numpy(podvector, arr, 0);
+        auto const arr = as_contiguous_1d<T>(input, "from_numpy");
+        auto const n = static_cast<std::size_t>(arr.shape(0));
+        PODVector<T, Allocator> podvector(n);
+        copy_from_host(podvector, arr.data(), n, 0);
         return podvector;
     }
 
@@ -218,7 +248,7 @@ namespace
     copy_from_podvector(
         PODVector<T, DstAllocator> & dst,
         PODVector<T, SrcAllocator> const & src,
-        py::ssize_t const signed_offset)
+        nb::ssize_t const signed_offset)
     {
         auto const n = src.size();
         auto const offset = check_copy_range(signed_offset, n, dst.size());
@@ -256,8 +286,8 @@ namespace
 }
 
 template <class T, class Allocator = std::allocator<T> >
-py::class_<PODVector<T, Allocator> >
-make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
+nb::class_<PODVector<T, Allocator> >
+make_PODVector(nb::module_ &m, std::string typestr, std::string allocstr) {
     using namespace amrex;
 
     using PODVector_type = PODVector<T, Allocator>;
@@ -270,7 +300,7 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
         .append(allocstr)
         .append("' allocation.");
 
-    auto cl = py::class_<PODVector_type>(m, podv_name.c_str(), podv_doc.c_str())
+    auto cl = nb::class_<PODVector_type>(m, podv_name.c_str(), podv_doc.c_str())
         .def("__repr__",
              [typestr](PODVector_type const & pv) {
                  std::stringstream s, rs;
@@ -287,13 +317,15 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
                  return rs.str();
              }
         )
-        .def(py::init<>())
-        .def(py::init<std::size_t>(), py::arg("size"))
-        .def(py::init<PODVector_type&>(), py::arg("other"))
+        .def(nb::init<>())
+        .def("__init__", [](PODVector_type *self, std::size_t size) {
+            new (self) PODVector_type(size);
+        }, nb::arg("size"))
+        .def(nb::init<PODVector_type&>(), nb::arg("other"))
         .def("assign", [](PODVector_type & pv, T const & value){
             pv.assign(pv.size(), value);
-        }, py::arg("value"), "assign the same value to every element")
-        .def("push_back", py::overload_cast<const T&>(&PODVector_type::push_back))
+        }, nb::arg("value"), "assign the same value to every element")
+        .def("push_back", nb::overload_cast<const T&>(&PODVector_type::push_back))
         .def("pop_back", &PODVector_type::pop_back)
         .def("clear", &PODVector_type::clear)
         .def("size", &PODVector_type::size)
@@ -302,20 +334,20 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
         .def("capacity", &PODVector_type::capacity)
         .def("empty", &PODVector_type::empty)
         .def("resize",
-            py::overload_cast<std::size_t, GrowthStrategy>(&PODVector_type::resize),
-            py::arg("new_size"),
-            py::arg("strategy") = GrowthStrategy::Poisson
+            nb::overload_cast<std::size_t, GrowthStrategy>(&PODVector_type::resize),
+            nb::arg("new_size"),
+            nb::arg("strategy") = GrowthStrategy::Poisson
         )
         .def("resize",
-            py::overload_cast<std::size_t, const T&, GrowthStrategy>(&PODVector_type::resize),
-            py::arg("new_size"),
-            py::arg("value"),
-            py::arg("strategy") = GrowthStrategy::Poisson
+            nb::overload_cast<std::size_t, const T&, GrowthStrategy>(&PODVector_type::resize),
+            nb::arg("new_size"),
+            nb::arg("value"),
+            nb::arg("strategy") = GrowthStrategy::Poisson
         )
         .def("reserve",
             &PODVector_type::reserve,
-            py::arg("capacity"),
-            py::arg("strategy") = GrowthStrategy::Poisson
+            nb::arg("capacity"),
+            nb::arg("strategy") = GrowthStrategy::Poisson
         )
         .def("shrink_to_fit", &PODVector_type::shrink_to_fit)
 
@@ -326,10 +358,10 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
         //
         // swap
 
-        .def_property_readonly("__array_interface__", [](PODVector_type const & podvector) {
+        .def_prop_ro("__array_interface__", [](PODVector_type const & podvector) {
             return array_interface(podvector);
         })
-        .def_property_readonly("__cuda_array_interface__", [](PODVector_type const & podvector) {
+        .def_prop_ro("__cuda_array_interface__", [](PODVector_type const & podvector) {
             // Nvidia GPUs: __cuda_array_interface__ v3
             // https://numba.readthedocs.io/en/latest/cuda/cuda_array_interface.html
             auto d = array_interface(podvector);
@@ -345,7 +377,7 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
             //   2: The per-thread default stream.
             //   Any other integer: a cudaStream_t represented as a Python integer.
             //   When None, no synchronization is required.
-            d["stream"] = py::none();
+            d["stream"] = nb::none();
 
             d["version"] = 3;
             return d;
@@ -356,8 +388,8 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
 
         // create a new vector with a copy of a host (NumPy) array
         .def_static("from_numpy", &from_numpy<T, Allocator>,
-             py::arg("arr"),
-             py::return_value_policy::move,
+             nb::arg("arr"),
+             nb::rv_policy::move,
              R"(Create a new PODVector from a NumPy array (or array-like).
 
 Always copies the data into a newly allocated PODVector. The input is cast to
@@ -378,7 +410,7 @@ PODVector
 
         // copy a host (NumPy) array into a slice of this vector
         .def("copy_from_numpy", &copy_from_numpy<T, Allocator>,
-             py::arg("arr"), py::arg("offset") = 0,
+             nb::arg("arr"), nb::arg("offset") = 0,
              R"(Copy a NumPy array (or array-like) into this PODVector at an offset.
 
 Writes ``self[offset:offset + len(arr)]``; the vector is not resized. The input
@@ -406,12 +438,12 @@ IndexError
 /** Bind ``copy_from_podvector`` on ``dst_cl`` for every source class.
  *
  * One overload per source allocator; only the first carries the docstring,
- * since pybind11 concatenates the docstrings of all overloads.
+ * since nanobind concatenates the docstrings of all overloads.
  */
 template <class DstClass, class... SrcClass>
 void bind_copy_from_podvector(DstClass & dst_cl, SrcClass &... src_cls)
 {
-    using Dst = typename DstClass::type;
+    using Dst = typename DstClass::Type;
     char const * const doc = R"(Copy another PODVector of the same element type into this one at an offset.
 
 Writes ``self[offset:offset + len(src)]``; the vector is not resized. The source
@@ -433,12 +465,12 @@ IndexError
 
     bool first = true;
     auto const def_one = [&](auto & src_cl) {
-        using Src = typename std::decay_t<decltype(src_cl)>::type;
+        using Src = typename std::decay_t<decltype(src_cl)>::Type;
         dst_cl.def("copy_from_podvector",
-            [](Dst & dst, Src const & src, py::ssize_t const offset) {
+            [](Dst & dst, Src const & src, nb::ssize_t const offset) {
                 copy_from_podvector(dst, src, offset);
             },
-            py::arg("src"), py::arg("offset") = 0,
+            nb::arg("src"), nb::arg("offset") = 0,
             first ? doc : "");
         first = false;
     };
@@ -458,10 +490,10 @@ void add_copy_from_podvector(PODVectorClass &... cls)
  * Both return a different PODVector allocator type than ``cl`` (``to_host`` a
  * pinned vector, ``to_device`` a ``Gpu::DeviceVector`` = ``arena`` on GPU,
  * ``std`` on CPU). Binding them only after every allocator class exists lets
- * pybind11 stubgen resolve those return types to registered Python types.
+ * nanobind's stub generator resolves those return types to registered Python types.
  */
 template <class T, class Allocator>
-void bind_host_device(py::class_<PODVector<T, Allocator> > & cl)
+void bind_host_device(nb::class_<PODVector<T, Allocator> > & cl)
 {
     using namespace amrex;
 
@@ -475,7 +507,7 @@ void bind_host_device(py::class_<PODVector<T, Allocator> > & cl)
             Gpu::streamSynchronize();
             return h_data;
         },
-        py::return_value_policy::move,
+        nb::rv_policy::move,
         "Copy this vector into a new pinned (host) PODVector. Mirrors to_device().")
 
       .def("to_device",
@@ -504,7 +536,7 @@ void bind_host_device(py::class_<PODVector<T, Allocator> > & cl)
             std::copy(src.begin(), src.end(), dst.begin());
             return dst;
         },
-        py::return_value_policy::move,
+        nb::rv_policy::move,
         "Copy this vector into a new amrex Gpu::DeviceVector (the arena "
         "allocator on GPU, std on CPU), transferring across memory spaces "
         "as needed. Mirrors to_host().");
@@ -522,7 +554,7 @@ void add_host_device(PODVectorClass &... cls)
  * https://dmlc.github.io/dlpack/latest/
  */
 template <class T, class Allocator>
-void bind_dlpack(py::class_<amrex::PODVector<T, Allocator> > & cl)
+void bind_dlpack(nb::class_<amrex::PODVector<T, Allocator> > & cl)
 {
     namespace dlpack = pyAMReX::dlpack;
 
@@ -569,7 +601,7 @@ void add_dlpack_all(PODVectorClass &... cls)
 }
 
 template <class T>
-void make_PODVector(py::module &m, std::string typestr)
+void make_PODVector(nb::module_ &m, std::string typestr)
 {
     // see Src/Base/AMReX_GpuContainers.H
     auto pv_pinned = make_PODVector<T, amrex::PinnedArenaAllocator<T>> (m, typestr, "pinned");
@@ -635,7 +667,7 @@ void make_PODVector(py::module &m, std::string typestr)
     m.attr(cstr("AsyncVector", typestr).c_str()) = m.attr(str_PODVector(typestr, "async").c_str());
     m.attr(cstr("HostVector", typestr).c_str()) = m.attr(str_PODVector(typestr, "pinned").c_str());
 #else
-    py::object const std_pod = m.attr(str_PODVector(typestr, "std").c_str());
+    nb::object const std_pod = m.attr(str_PODVector(typestr, "std").c_str());
     m.attr(cstr("DeviceVector", typestr).c_str()) = std_pod;
     m.attr(cstr("NonManagedDeviceVector", typestr).c_str()) = std_pod;
     m.attr(cstr("ManagedVector", typestr).c_str()) = std_pod;
@@ -654,14 +686,13 @@ void make_PODVector(py::module &m, std::string typestr)
 #endif
 }
 
-void init_PODVector(py::module& m)
+void init_PODVector(nb::module_& m)
 {
-    py::native_enum<GrowthStrategy>(m, "GrowthStrategy", "enum.Enum")
+    nb::enum_<GrowthStrategy>(m, "GrowthStrategy")
         .value("Poisson", GrowthStrategy::Poisson)
         .value("Exact", GrowthStrategy::Exact)
         .value("Geometric", GrowthStrategy::Geometric)
         .export_values()
-        .finalize()
     ;
 
     make_PODVector<ParticleReal> (m, "real");

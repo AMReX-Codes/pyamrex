@@ -109,3 +109,14 @@ def test_enclosed_cells(box, dir):
         nx[dir] -= 1
         np.testing.assert_allclose(bx.hi_vect, nx)
 '''
+
+
+def test_in_place_operations_return_the_same_box():
+    """Operations that modify a box can be chained."""
+    bx = amr.Box(amr.IntVect(0), amr.IntVect(7))
+
+    assert bx.grow(1) is bx
+    assert bx.grow_low(0, 1).grow_high(0, 1) is bx
+    assert bx.shift(0, 2).surrounding_nodes().enclosed_cells() is bx
+    assert bx.small_end[0] == 0
+    assert bx.big_end[0] == 11
