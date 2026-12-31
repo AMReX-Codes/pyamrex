@@ -6,6 +6,7 @@
 #include "pyAMReX.H"
 
 #include "Array4.H"
+#include "ArrayInterface.H"
 #include "BaseFab.H"
 
 #include <AMReX_FArrayBox.H>
@@ -112,7 +113,7 @@ namespace
             // non-const: bf.array() on a const BaseFab would produce an
             // Array4<T const> and export a read-only array
             .def_property_readonly("__array_interface__", [](BaseFab<T> & bf) {
-                return pyAMReX::array_interface(bf.array());
+                return pyAMReX::numpy_array_interface(pyAMReX::array_interface(bf.array()));
             })
 
             // CPU: __array_function__ interface (TODO)

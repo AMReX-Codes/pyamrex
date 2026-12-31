@@ -7,6 +7,8 @@
 
 #include "pyAMReX.H"
 
+#include "Base/ArrayInterface.H"
+
 #include <AMReX_ArrayOfStructs.H>
 #include <AMReX_GpuAllocators.H>
 
@@ -115,7 +117,7 @@ void make_ArrayOfStructs(py::module &m, std::string allocstr)
 
         // setter & getter
         .def_property_readonly("__array_interface__", [](AOSType const & aos) {
-            return array_interface(aos);
+            return pyAMReX::numpy_array_interface(array_interface(aos));
         })
         .def_property_readonly("__cuda_array_interface__", [](AOSType const & aos) {
             // Nvidia GPUs: __cuda_array_interface__ v3

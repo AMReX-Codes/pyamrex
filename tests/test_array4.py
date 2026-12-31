@@ -467,9 +467,10 @@ def test_array4_no_memory():
             arr.to_numpy(copy=True)
         with pytest.raises(BufferError, match="no memory"):
             np.from_dlpack(arr)
-        # raised by NumPy
-        with pytest.raises(ValueError, match="NULL"):
+        with pytest.raises(ValueError, match="no memory"):
             np.array(arr, copy=False)
+        with pytest.raises(ValueError, match="no memory"):
+            arr.to_numpy()
     with pytest.raises(ValueError, match="no memory"):
         a4[0, 0, 0] = 1.0
 
@@ -505,7 +506,9 @@ def test_array4_zero_size():
     # no memory
     a4 = amr.Array4_double()
     assert a4.size == 0
-    assert a4.__array_interface__["shape"] == (0, 0, 0, 0)
+    assert np.array(a4, copy=False).shape == (0, 0, 0, 0)
+    # NumPy before 2.4 does not support null pointers
+    assert a4.__array_interface__["data"][0] != 0
     assert a4.to_numpy(copy=True).size == 0
 
 

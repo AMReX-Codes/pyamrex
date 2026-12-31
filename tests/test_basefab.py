@@ -61,10 +61,13 @@ def test_fab_to_host_no_memory():
             fab.to_host()
         with pytest.raises(BufferError, match="no memory"):
             np.from_dlpack(fab)
+        with pytest.raises(ValueError, match="no memory"):
+            np.array(fab, copy=False)
 
     # no elements
     for fab in (amr.BaseFab_Real(), amr.FArrayBox()):
         assert not fab.to_host().is_allocated()
+        assert np.array(fab, copy=False).size == 0
 
 
 @pytest.mark.parametrize("fab_type", [amr.BaseFab_Real, amr.FArrayBox])

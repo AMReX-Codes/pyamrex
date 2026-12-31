@@ -6,6 +6,7 @@
 #pragma once
 
 #include "pyAMReX.H"
+#include "Base/ArrayInterface.H"
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_Array4.H>
@@ -392,7 +393,7 @@ namespace pyAMReX
             // CPU: __array_interface__ v3
             // https://numpy.org/doc/stable/reference/arrays.interface.html
             .def_property_readonly("__array_interface__", [](Array4<T> const & a4) {
-                return pyAMReX::array_interface(a4);
+                return pyAMReX::numpy_array_interface(pyAMReX::array_interface(a4));
             })
 
             // CPU: __array_function__ interface (TODO)

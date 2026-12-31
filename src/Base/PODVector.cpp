@@ -5,6 +5,7 @@
  */
 #include "pyAMReX.H"
 
+#include "Base/ArrayInterface.H"
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_PODVector.H>
@@ -327,7 +328,7 @@ make_PODVector(py::module &m, std::string typestr, std::string allocstr) {
         // swap
 
         .def_property_readonly("__array_interface__", [](PODVector_type const & podvector) {
-            return array_interface(podvector);
+            return pyAMReX::numpy_array_interface(array_interface(podvector));
         })
         .def_property_readonly("__cuda_array_interface__", [](PODVector_type const & podvector) {
             // Nvidia GPUs: __cuda_array_interface__ v3
