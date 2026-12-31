@@ -201,12 +201,35 @@ def _component_dtypes(pc):
     """The NumPy dtype of every component of a pure SoA container, by name."""
     import numpy as np
 
+    # AMReX only requires unique names among the Real and among the int components
+    names = ["idcpu", *pc.real_soa_names, *pc.int_soa_names]
+    ambiguous = sorted({name for name in names if names.count(name) > 1})
+    if ambiguous:
+        raise ValueError(
+            f"Particle components {ambiguous} are ambiguous: the names of all "
+            "Real and int components (and 'idcpu') must be different to add "
+            "particles by component name."
+        )
+
     amr = _amrex_module(pc)
     real = np.float64 if amr.Config.precision_particles == "DOUBLE" else np.float32
     dtypes = {"idcpu": np.dtype(np.uint64)}
     dtypes.update({name: np.dtype(real) for name in pc.real_soa_names})
     dtypes.update({name: np.dtype(np.int32) for name in pc.int_soa_names})
     return dtypes
+
+
+def _not_communicated(pc):
+    """Names of the components that redistribute() does not keep the values of.
+
+    These were added with ``communicate=False``: their values are lost for
+    every particle that moves to another tile, also on the same MPI rank.
+    """
+    flags = [
+        *zip(pc.real_soa_names, pc.communicate_real_comps),
+        *zip(pc.int_soa_names, pc.communicate_int_comps),
+    ]
+    return [name for name, communicate in flags if not communicate]
 
 
 def _is_scalar(value):
@@ -300,12 +323,41 @@ def _overlaps(bounds, other_bounds):
 
 
 def _copy_column(kind, src):
-    """A copy of a prepared column, in the same memory."""
+    """A copy of a prepared column, in the same memory.
+
+    The copy is complete on return, so the memory of src can be freed.
+    """
     if kind == "podvector":
         from .PODVector import _podvector_base
 
         return _podvector_base(type(src))(src)
-    return src.copy()
+    result = src.copy()
+    if kind == "cupy":
+        import cupy as cp
+
+        # the copy is asynchronous on the current CuPy stream, which AMReX
+        # does not wait for
+        cp.cuda.get_current_stream().synchronize()
+    elif kind == "dpnp":
+        result.sycl_queue.wait()
+    return result
+
+
+def _as_array(kind, src):
+    """A prepared column as ``(kind, array)``, to look at its values.
+
+    PODVectors are viewed as an array, or copied to the host if their memory
+    needs CuPy or dpnp, but it is missing.
+    """
+    from .dlpack_helpers import array_kind
+    from .PODVector import _have_module, _prepare_array
+
+    if kind != "podvector":
+        return kind, src
+    memory = array_kind(src)
+    if memory == "numpy" or _have_module(memory):
+        return _prepare_array(src)
+    return "numpy", _to_host(kind, src)
 
 
 def _collect_columns(data, columns):
@@ -417,8 +469,11 @@ def _check_column(name, kind, src, dst_dtype):
     overflow; integer values must fit; particle ids are cast to uint64 and
     must be valid. Returns the (possibly converted) ``(kind, src)``.
     """
-    from .dlpack_helpers import array_kind
-    from .PODVector import _element_type, _have_module, _prepare_array
+    from .PODVector import _element_type, _source_size
+
+    if _source_size(kind, src) == 0:
+        # nothing to store: any type, e.g., pandas uses object for empty columns
+        return kind, src
 
     if kind == "podvector":
         element = _element_type(type(src))
@@ -428,20 +483,13 @@ def _check_column(name, kind, src, dst_dtype):
         ):
             # always representable
             return kind, src
-        # check the values (e.g., the idcpu valid bits) through a view of
-        # the PODVector, or a host copy if CuPy/dpnp is missing
-        memory = array_kind(src)
-        if memory == "numpy" or _have_module(memory):
-            kind, src = _prepare_array(src)
-        else:
-            kind, src = "numpy", _to_host(kind, src)
+        # check the values, e.g., the idcpu valid bits
+        kind, src = _as_array(kind, src)
 
     if src.dtype.kind not in "biuf":
         raise TypeError(
             f"Particle column '{name}': cannot store {src.dtype} values as {dst_dtype}"
         )
-    if src.shape[0] == 0:
-        return kind, src
 
     xp = _array_module(kind)
     if name == "idcpu":
@@ -501,11 +549,81 @@ def _check_scalar(name, value, dst_dtype):
         )
 
 
-def _normalize_columns(pc, merged, fill_missing):
+# the largest distance of a position to a periodic domain that redistribute()
+# wraps, in domain lengths: AMReX shifts positions by one length at a time, so
+# (nearly) infinite positions would take forever
+_MAX_PERIODIC_SHIFTS = 1000
+
+
+def _check_position(pc, dim, name, column, dst_dtype, redistribute):
+    """Raise if AMReX cannot use the values of a position component.
+
+    The column is a scalar, or a prepared ``(kind, src)`` that _check_column
+    accepted. With redistribute, all positions must be in the domain or, in a
+    periodic direction, not too far away from it.
+    """
+    import math
+
+    import numpy as np
+
+    if _is_scalar(column):
+        lo = hi = column
+        finite = math.isfinite(column)
+    else:
+        kind, src = _as_array(*column)
+        if src.shape[0] == 0:
+            return
+        xp = _array_module(kind)
+        finite = src.dtype.kind != "f" or bool(xp.isfinite(src).all())
+        lo, hi = src.min().item(), src.max().item()
+    if not finite:
+        raise ValueError(f"Particle column '{name}': positions must be finite")
+    if not redistribute:
+        # the geometry is not used, e.g., beam particles without space charge
+        return
+
+    # Same types and rounding as in AMReX. All operations are monotonic, so it
+    # is enough to check the smallest and the largest position.
+    amr = _amrex_module(pc)
+    real = np.float64 if amr.Config.precision == "DOUBLE" else np.float32
+    geom = pc.geom(0)
+    domain_lo, domain_hi = real(geom.ProbLo(dim)), real(geom.ProbHi(dim))
+    length = domain_hi - domain_lo
+    lo, hi = dst_dtype.type(lo), dst_dtype.type(hi)
+
+    if geom.isPeriodic(dim):
+        if max(domain_lo - lo, hi - domain_hi) > _MAX_PERIODIC_SHIFTS * length:
+            raise ValueError(
+                f"Particle column '{name}': positions in [{lo}, {hi}] are more "
+                f"than {_MAX_PERIODIC_SHIFTS} domain lengths away from the "
+                f"periodic domain [{domain_lo}, {domain_hi}]; wrap them into "
+                "the domain first."
+            )
+        return
+
+    # the cell index in amrex::getParticleCell; the upper end of the domain
+    # is outside
+    ncells = geom.domain.length(dim)
+    inv_cell_size = real(1) / (length / real(ncells))
+    with np.errstate(over="ignore"):
+        first = np.floor((lo - domain_lo) * inv_cell_size)
+        last = np.floor((hi - domain_lo) * inv_cell_size)
+    if first < 0 or last >= ncells:
+        raise ValueError(
+            f"Particle column '{name}': positions in [{lo}, {hi}] are outside "
+            f"of the domain [{domain_lo}, {domain_hi}), which is not periodic "
+            f"in this direction: redistribute() would remove these particles. "
+            "Leave them out, or use distribute='none' (or 'equally' with "
+            "local=False)."
+        )
+
+
+def _normalize_columns(pc, merged, fill_missing, redistribute):
     """Validate columns against the pure SoA layout of a particle container.
 
     Array columns are prepared for PODVector.copy_from and checked, so that
-    invalid data raises here, before any particle container is changed.
+    invalid data raises here, before any particle container is changed. With
+    redistribute, the data must also survive a redistribute() without loss.
     Returns the prepared ``name: (kind, src)`` array columns, the number of
     particles, and the scalar columns as ``name: Python number``. No columns
     means no particles.
@@ -534,7 +652,17 @@ def _normalize_columns(pc, merged, fill_missing):
             f"Unknown particle columns {unknown}; expected {required} "
             f"and optionally 'idcpu'.{hint}"
         )
-    missing = [name for name in required if name not in merged]
+    # redistribute() leaves these components undefined, so they need no values
+    lost = _not_communicated(pc) if redistribute else []
+    given = [name for name in lost if name in merged]
+    if given:
+        raise ValueError(
+            f"Particle columns {given} belong to components that were added "
+            "with communicate=False: redistribute() does not keep their values. "
+            "Leave these columns out and set the components afterwards, or use "
+            "distribute='none' (or 'equally' with local=False)."
+        )
+    missing = [name for name in required if name not in merged and name not in lost]
     if missing and fill_missing is None:
         raise KeyError(
             f"Missing particle columns {missing}; pass them, or set "
@@ -547,6 +675,7 @@ def _normalize_columns(pc, merged, fill_missing):
         if _is_scalar(value)
     }
     scalars.update({name: _scalar_value(fill_missing) for name in missing})
+    scalars.update({name: 0 for name in lost})
     for name, value in scalars.items():
         _check_scalar(name, value, dtypes[name])
 
@@ -568,6 +697,11 @@ def _normalize_columns(pc, merged, fill_missing):
     lengths = {name: _source_size(*column) for name, column in columns.items()}
     if len(set(lengths.values())) > 1:
         raise ValueError(f"Particle columns have unequal lengths: {lengths}")
+
+    # the first Real components are the positions
+    for dim, name in enumerate(pc.real_soa_names[: pc.num_position_components]):
+        column = scalars[name] if name in scalars else columns[name]
+        _check_position(pc, dim, name, column, dtypes[name], redistribute)
 
     return columns, list(lengths.values())[0], scalars
 
@@ -598,7 +732,7 @@ def _mpi_large_count():
     return int(mpi4py.__version__.split(".")[0]) >= 4 and MPI.Get_version() >= (4, 0)
 
 
-def _scatter_columns(pc, data, columns, fill_missing, comm, root_rank):
+def _scatter_columns(pc, data, columns, fill_missing, redistribute, comm, root_rank):
     """Scatter the particle columns of root_rank to the ranks that own boxes.
 
     Collective. The columns are validated and cast to the component types on
@@ -616,7 +750,9 @@ def _scatter_columns(pc, data, columns, fill_missing, comm, root_rank):
     if rank == root_rank:
         try:
             merged = _collect_columns(data, columns)
-            prepared, npart, scalars = _normalize_columns(pc, merged, fill_missing)
+            prepared, npart, scalars = _normalize_columns(
+                pc, merged, fill_missing, redistribute
+            )
             dtypes = _component_dtypes(pc)
             # MPI sends host buffers, so device arrays are staged to the host once
             host_columns = {
@@ -678,13 +814,27 @@ def _scatter_columns(pc, data, columns, fill_missing, comm, root_rank):
     return local_columns, npart_local, meta["scalars"]
 
 
+def _next_id_after(idcpu):
+    """The smallest particle id that is larger than all ids in an idcpu column."""
+    # valid ids, as in amrex.unpack_ids
+    ids = (idcpu >> 24) & (2**39 - 1)
+    # the last ids are reserved in AMReX: LongParticleIds::NoSplitParticleID to
+    # GhostParticleID. They are no numbers from the id counter.
+    ids = ids * (ids < 2**39 - 5)
+    return ids.max().item() + 1
+
+
+# the largest number of particles in a tile: AMReX counts them with an int
+_MAX_TILE_SIZE = 2**31 - 1
+
+
 def _prepare_insert(pc, columns, npart, scalars):
     """Prepare appending particles to a tile of this rank on level 0.
 
     The particles go to the first tile of the first box that this MPI rank
     owns on level 0. Everything that can fail on user input happens here or
-    before, so that _commit_insert does not. Returns None if there is
-    nothing to add.
+    before, so that _commit_insert does not. Without an idcpu column,
+    _reserve_ids must be called next. Returns None if there is nothing to add.
     """
     import numpy as np
 
@@ -702,6 +852,20 @@ def _prepare_insert(pc, columns, npart, scalars):
         )
     grid = proc_map.index(rank)
     tile = pc.define_and_return_particle_tile(0, grid, 0)
+    if tile.num_neighbor_particles > 0:
+        # they are stored after the real particles, where new ones are added
+        raise RuntimeError(
+            "Cannot add particles to a tile with neighbor particles; clear the "
+            "neighbor particles of the container first."
+        )
+    old_size = tile.size
+    if old_size + npart > _MAX_TILE_SIZE:
+        raise ValueError(
+            f"Cannot add {npart} particles to a tile with {old_size} particles: "
+            f"a tile can hold up to {_MAX_TILE_SIZE} particles. Add the "
+            "particles in batches with distribute='redistribute', or on more "
+            "MPI ranks."
+        )
     soa = tile.get_struct_of_arrays()
 
     real_names = list(pc.real_soa_names)
@@ -733,21 +897,42 @@ def _prepare_insert(pc, columns, npart, scalars):
     for name, value in scalars.items():
         columns[name] = ("numpy", np.full(npart, value, dtype=dtypes[name]))
 
-    if "idcpu" not in columns:
-        # new ids, unique per rank; the rank as cpu makes them globally unique
-        first = type(pc).reserve_particle_ids(npart)
-        idcpu = np.zeros(npart, dtype=np.uint64)
-        amr.pack_ids(idcpu, np.arange(first, first + npart, dtype=np.int64))
-        amr.pack_cpus(idcpu, np.full(npart, rank, dtype=np.int32))
-        columns["idcpu"] = ("numpy", idcpu)
-
     return {
         "tile": tile,
         "destinations": destinations,
         "columns": columns,
         "npart": npart,
-        "old_size": tile.size,
+        "old_size": old_size,
+        # new ids must be at least this large, to differ from the given ones
+        "next_id": _next_id_after(columns["idcpu"][1]) if "idcpu" in columns else 0,
     }
+
+
+def _reserve_ids(pc, plan, next_id):
+    """Move the id counter to next_id, then reserve ids for a plan without ids.
+
+    Particles that are created later, also by AMReX, then get ids that differ
+    from the ones in all added idcpu columns, like after a restart.
+    """
+    import numpy as np
+
+    reserve = type(pc).reserve_particle_ids
+    first = reserve(0)
+    if next_id > first:
+        reserve(next_id - first)
+
+    if plan is None or "idcpu" in plan["columns"]:
+        return
+
+    # new ids, unique per rank; the rank as cpu makes them globally unique
+    amr = _amrex_module(pc)
+    npart = plan["npart"]
+    first = reserve(npart)
+    idcpu = np.zeros(npart, dtype=np.uint64)
+    amr.pack_ids(idcpu, np.arange(first, first + npart, dtype=np.int64))
+    rank = amr.ParallelDescriptor.MyProc()
+    amr.pack_cpus(idcpu, np.full(npart, rank, dtype=np.int32))
+    plan["columns"]["idcpu"] = ("numpy", idcpu)
 
 
 def _commit_insert(plan):
@@ -765,8 +950,10 @@ def _commit_insert(plan):
 
     tile = plan["tile"]
     old_size = plan["old_size"]
-    tile.resize(old_size + plan["npart"])
     try:
+        # one component after another: if this fails, e.g., out of memory, the
+        # components have different sizes
+        tile.resize(old_size + plan["npart"])
         for dst, name in plan["destinations"]:
             kind, src = plan["columns"][name]
             _copy_prepared(dst, kind, src, old_size)
@@ -876,7 +1063,10 @@ def pc_add_arrays(
           and tile that owns its position. This is collective. With
           local=False, the root adds all particles and the redistribute
           sends each of them once (if the root owns no box on level 0, they
-          are split 1/N over the ranks first).
+          are split 1/N over the ranks first). Positions outside of the
+          domain raise a ValueError, as AMReX would remove the particles; in
+          periodic directions, they are wrapped into the domain, from up to
+          1000 domain lengths away.
         - ``"equally"``: only with local=False. Split the particles of the
           root over all MPI ranks that own a box on level 0, without
           :py:meth:`redistribute`: each gets 1/N of them, the first ranks
@@ -899,10 +1089,14 @@ def pc_add_arrays(
     Notes
     -----
     All Real and int components of the container (``self.real_soa_names``
-    and ``self.int_soa_names``) are required; ``idcpu`` is optional: if
-    given, its values are used as-is, otherwise new ids are reserved on the
-    adding rank. Unknown columns, and columns given both in ``data`` and as
-    keywords, raise a ValueError.
+    and ``self.int_soa_names``) are required, and their names must be
+    different; ``idcpu`` is optional: if given, its values are used as-is,
+    otherwise new ids are reserved on the adding rank. Unknown columns, and
+    columns given both in ``data`` and as keywords, raise a ValueError.
+
+    :py:meth:`redistribute` does not keep the values of components that were
+    added with ``communicate=False``. With distribute="redistribute", they
+    must therefore be left out and are undefined afterwards.
 
     Columns can be NumPy, CuPy or dpnp arrays, pyAMReX PODVectors,
     array-likes or scalars (broadcast to all particles); at least one must
@@ -910,15 +1104,19 @@ def pc_add_arrays(
     device-to-device if possible, and never requiring CuPy or dpnp.
     Values are cast to the component types: floating point values may be
     rounded but not overflow; integer values that do not fit, non-integer
-    values for int components, and ``idcpu`` values that are not valid
-    particle ids raise an error. Integer ``idcpu`` values are cast to
-    ``uint64`` (the bits of signed 64 bit integers are kept).
+    values for int components, positions that are not finite, and ``idcpu``
+    values that are not valid particle ids raise an error. Integer ``idcpu``
+    values are cast to ``uint64`` (the bits of signed 64 bit integers are kept).
 
     All MPI ranks must pass the same ``local``, ``distribute``, ``comm``
     and ``root_rank``. Unless local is True and distribute is "none", the
     call is collective; invalid data on any rank then raises on all ranks.
     Reusing an ``idcpu`` column, e.g., when adding the output of
     ``to_df()`` back to the same container, creates duplicate particle ids.
+    New ids never repeat the ones of ``idcpu`` columns that were added before.
+    The exception are calls that are not collective (local=True with
+    distribute="none"): the other ranks only learn about their ids in the next
+    collective call.
 
     With local=False and distribute="redistribute" (or "none"), the root
     rank holds all new particles in its (device) memory. If they do not
@@ -934,6 +1132,8 @@ def pc_add_arrays(
         raise NotImplementedError(
             "add_arrays/add_df only support pure SoA particle containers."
         )
+    # raises on all ranks if the container is not defined, even without particles
+    self.geom(0)
 
     choices = ("redistribute", "equally", "none")
     if distribute not in choices:
@@ -1007,7 +1207,7 @@ def pc_add_arrays(
             try:
                 merged = _collect_columns(data, columns)
                 prepared, npart, scalars = _normalize_columns(
-                    self, merged, fill_missing
+                    self, merged, fill_missing, redistribute
                 )
                 plan = _prepare_insert(self, prepared, npart, scalars)
             except Exception as e:
@@ -1016,7 +1216,7 @@ def pc_add_arrays(
         # agree on errors of the other ranks before the scatter
         _raise_on_any_error(comm, error)
         prepared, npart, scalars = _scatter_columns(
-            self, data, columns, fill_missing, comm, root_rank
+            self, data, columns, fill_missing, redistribute, comm, root_rank
         )
         try:
             plan = _prepare_insert(self, prepared, npart, scalars)
@@ -1030,9 +1230,22 @@ def pc_add_arrays(
     elif error is not None:
         raise error
 
+    # New ids must not repeat the ones of added idcpu columns. These can contain
+    # ids of any rank, so all ranks continue after the largest id. Reserving
+    # zero ids returns the id counter, which also knows the ids of columns that
+    # were added in calls that were not collective.
+    next_id = type(self).reserve_particle_ids(0)
+    if plan is not None:
+        next_id = max(next_id, plan["next_id"])
+    if collective:
+        from mpi4py import MPI
+
+        next_id = comm.allreduce(next_id, op=MPI.MAX)
+
     # the data is validated, but agree again in case of, e.g., out of memory
     error = None
     try:
+        _reserve_ids(self, plan, next_id)
         _commit_insert(plan)
     except Exception as e:
         error = e

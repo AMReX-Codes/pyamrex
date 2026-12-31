@@ -1516,3 +1516,448 @@ def test_soa_pc_add_arrays_large_count(std_geometry, distmap, boxarr, monkeypatc
     monkeypatch.setattr(ext, "_mpi_large_count", lambda: True)
     pc.add_arrays(data, local=False, distribute="equally")
     assert pc.total_number_of_particles() == 17
+
+
+def _make_soa_pc(periodic=(1, 1, 1), n_cell=16, max_size=8, defined=True):
+    """An empty container with positions only, on the domain [0, 1)"""
+    PC = amr.ParticleContainer_pureSoA_3_0_default
+    if not defined:
+        return PC()
+    domain = amr.Box(amr.IntVect(0), amr.IntVect(n_cell - 1))
+    real_box = amr.RealBox(0, 0, 0, 1.0, 1.0, 1.0)
+    geom = amr.Geometry(domain, real_box, 0, list(periodic))
+    ba = amr.BoxArray(domain)
+    ba.max_size(max_size)
+    return PC(geom, amr.DistributionMapping(ba), ba)
+
+
+def _raises_on_root(error, match):
+    """local=False: the root raises its error, the other ranks a RuntimeError"""
+    if amr.ParallelDescriptor.IOProcessor():
+        return pytest.raises(error, match=match)
+    return pytest.raises(RuntimeError, match=match)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("source", ["numpy", "podvector", "scalar"])
+def test_soa_pc_add_arrays_positions_finite(bad, source):
+    """Positions that are not finite raise on all ranks, instead of a hang"""
+    pc = _make_soa_pc()
+    x = np.array([0.1, 0.2])
+    z = {
+        "numpy": lambda: np.array([0.5, bad]),
+        "podvector": lambda: amr.PODVector_real_std.from_numpy(np.array([0.5, bad])),
+        "scalar": lambda: bad,
+    }[source]()
+    for distribute in ("redistribute", "equally", "none"):
+        if distribute == "equally" and not amr.Config.have_mpi:
+            continue
+        with _raises_on_root(ValueError, "'z': positions must be finite"):
+            if amr.ParallelDescriptor.IOProcessor():
+                pc.add_arrays(x=x, y=x, z=z, local=False, distribute=distribute)
+            else:
+                pc.add_arrays(local=False, distribute=distribute)
+    assert pc.total_number_of_particles() == 0
+
+    # other components can store such values
+    pc.add_real_comp("w", True)
+    if amr.ParallelDescriptor.IOProcessor():
+        pc.add_arrays(x=x, y=x, z=x, w=[0.5, bad], local=False)
+    else:
+        pc.add_arrays(local=False)
+    assert pc.total_number_of_particles() == 2
+
+
+def test_soa_pc_add_arrays_positions_domain():
+    """Positions that redistribute() would remove or not find raise"""
+    io = amr.ParallelDescriptor.IOProcessor()
+    # not periodic in x
+    pc = _make_soa_pc(periodic=(0, 1, 1))
+    y = np.array([0.1, 0.2])
+
+    def add(**kwargs):
+        pc.add_arrays(kwargs if io else None, local=False)
+
+    # the domain contains its lower, but not its upper end
+    below = np.nextafter(np.float32(1), np.float32(0))
+    add(x=np.array([0.0, below]), y=y, z=y)
+    assert pc.total_number_of_particles() == 2
+    for bad in (1.5, 1.0, -1.0e-3, 1.0e30, -1.0e30):
+        for x in (np.array([0.5, bad]), bad):
+            with _raises_on_root(ValueError, "'x'.*not periodic"):
+                add(x=x, y=y, z=y)
+    # also with integers
+    with _raises_on_root(ValueError, "'x'.*not periodic"):
+        add(x=np.array([0, 1]), y=y, z=y)
+    assert pc.total_number_of_particles() == 2
+
+    # periodic directions wrap, but not from (nearly) infinite positions
+    add(x=0.5, y=y, z=np.array([1.25, -999.25]))
+    assert pc.total_number_of_particles() == 4
+    for bad in (1.0e30, -1.0e30, 1.1e3):
+        with _raises_on_root(ValueError, "'z'.*wrap them"):
+            add(x=0.5, y=y, z=np.array([0.5, bad]))
+    assert pc.total_number_of_particles() == 4
+    z = _particle_columns(pc, gather=True)["z"]
+    np.testing.assert_allclose(np.sort(z), [0.1, 0.2, 0.25, 0.75], atol=1e-3)
+
+
+def test_soa_pc_add_arrays_positions_other_modes():
+    """Without redistribute, positions do not need to be in the domain"""
+    pc = _make_soa_pc(periodic=(0, 0, 0))
+    x = np.array([0.5, 1.0e30])
+    if _owns_box(pc.particle_distribution_map(0)):
+        pc.add_arrays(x=x, y=x, z=x, distribute="none")
+        assert pc.total_number_of_particles(True, True) == 2
+
+
+def test_soa_pc_add_arrays_ids_after_idcpu():
+    """New ids do not repeat the ones of particles added with an idcpu column"""
+    io = amr.ParallelDescriptor.IOProcessor()
+    nranks = amr.ParallelDescriptor.NProcs()
+    pc = _make_soa_pc()
+    PC = type(pc)
+    x = np.array([0.1, 0.4, 0.6, 0.9])
+
+    # as in a DataFrame of an earlier run: ids ahead of the counter, of the last rank
+    first = PC.reserve_particle_ids(0)
+    if amr.Config.have_mpi:
+        from mpi4py import MPI
+
+        first = MPI.COMM_WORLD.allreduce(first, op=MPI.MAX)
+    ids = np.arange(first + 10, first + 14, dtype=np.int64)
+    idcpu = np.zeros(4, dtype=np.uint64)
+    amr.pack_ids(idcpu, ids)
+    amr.pack_cpus(idcpu, np.full(4, nranks - 1, dtype=np.int32))
+    data = dict(x=x, y=x, z=x)
+
+    pc.add_arrays(dict(data, idcpu=idcpu) if io else None, local=False)
+    # all ranks continue after the largest id, also ids that AMReX creates
+    assert PC.reserve_particle_ids(0) == first + 14
+
+    # new ids on every rank that can hold particles
+    owners = set(pc.particle_distribution_map(0).ProcessorMap())
+    pc.add_arrays(data if amr.ParallelDescriptor.MyProc() in owners else None)
+    stored = _particle_columns(pc, gather=True)["idcpu"]
+    assert len(stored) == 4 * (1 + len(owners))
+    assert len(np.unique(stored)) == len(stored)
+
+    # ids of another rank, added in a call that is not collective: the other
+    # rank learns about them in the next collective call
+    io_adds = amr.ParallelDescriptor.IOProcessorNumber() in owners
+    if io and io_adds:
+        amr.pack_ids(idcpu, ids + 1000)
+        pc.add_arrays(data, idcpu=idcpu, distribute="none")
+    pc.redistribute()
+    pc.add_arrays(data if amr.ParallelDescriptor.MyProc() in owners else None)
+    stored = _particle_columns(pc, gather=True)["idcpu"]
+    assert len(stored) == 4 * (1 + 2 * len(owners) + io_adds)
+    assert len(np.unique(stored)) == len(stored)
+
+
+def test_soa_pc_add_arrays_ids_not_collective():
+    """distribute="none" moves the id counter of the adding rank"""
+    pc = _make_soa_pc()
+    PC = type(pc)
+    if not _owns_box(pc.particle_distribution_map(0)):
+        pytest.skip("This MPI rank owns no box")
+    first = PC.reserve_particle_ids(0)
+    data = dict(x=np.array([0.1, 0.4]), y=0.5, z=0.5)
+
+    def idcpu(ids):
+        result = np.zeros(2, dtype=np.uint64)
+        amr.pack_ids(result, np.array(ids, dtype=np.int64))
+        amr.pack_cpus(result, np.zeros(2, dtype=np.int32))
+        return result
+
+    pc.add_arrays(data, idcpu=idcpu([first + 7, first + 3]), distribute="none")
+    assert PC.reserve_particle_ids(0) == first + 8
+    # smaller ids do not move it back
+    pc.add_arrays(data, idcpu=idcpu([1, 2]), distribute="none")
+    assert PC.reserve_particle_ids(0) == first + 8
+    # special ids of AMReX, e.g., of ghost particles, are not from the counter
+    ghost = 2**39 - 1
+    pc.add_arrays(data, idcpu=idcpu([ghost, first + 9]), distribute="none")
+    assert PC.reserve_particle_ids(0) == first + 10
+    # new particles follow
+    pc.add_arrays(data, distribute="none")
+    assert PC.reserve_particle_ids(0) == first + 12
+
+
+def test_soa_pc_add_arrays_not_communicated():
+    """Components that redistribute() does not keep raise instead of data loss"""
+    io = amr.ParallelDescriptor.IOProcessor()
+    pc = _make_soa_pc()
+    pc.add_real_comp("w", True)
+    pc.add_real_comp("tmp", False)
+    pc.add_int_comp("i", True)
+    pc.add_int_comp("itmp", False)
+    assert list(pc.communicate_real_comps) == [True] * 4 + [False]
+    assert list(pc.communicate_int_comps) == [True, False]
+
+    npart = 200
+    rng = np.random.default_rng(3)
+    data = {name: rng.uniform(0.0, 1.0, npart) for name in ("x", "y", "z", "w")}
+    data["i"] = np.arange(npart)
+
+    for name in ("tmp", "itmp"):
+        for value in (np.ones(npart), 1):
+            with _raises_on_root(ValueError, f"{name}.*communicate=False"):
+                pc.add_arrays(dict(data, **{name: value}) if io else None, local=False)
+    assert pc.total_number_of_particles() == 0
+
+    # they are not needed, and all others are kept
+    pc.add_arrays(data if io else None, local=False)
+    columns = _particle_columns(pc, gather=True)
+    if io:
+        for name, values in data.items():
+            _assert_same_values(columns[name], values)
+    # other missing components still raise
+    del data["w"]
+    with _raises_on_root(KeyError, "'w'"):
+        pc.add_arrays(data if io else None, local=False)
+
+    # without redistribute, they are required and kept
+    pc.clear_particles()
+    data["w"] = 1.0
+    if _owns_box(pc.particle_distribution_map(0)):
+        with pytest.raises(KeyError, match="tmp"):
+            pc.add_arrays(data, distribute="none")
+        pc.add_arrays(data, tmp=2.5, itmp=data["i"], distribute="none")
+        columns = _particle_columns(pc)
+        _assert_same_values(columns["tmp"], np.full(npart, 2.5))
+        _assert_same_values(columns["itmp"], data["i"])
+
+
+def test_soa_pc_add_arrays_ambiguous_names():
+    """A Real and an int component with the same name raise"""
+    pc = _make_soa_pc()
+    pc.add_real_comp("q", True)
+    pc.add_int_comp("q", True)
+    x = np.array([0.1, 0.2])
+    for q in ([0.25, 0.5], [1.0, 2.0], 1):
+        with _raises_on_root(ValueError, "'q'.*ambiguous"):
+            pc.add_arrays(
+                dict(x=x, y=x, z=x, q=q)
+                if amr.ParallelDescriptor.IOProcessor()
+                else None,
+                local=False,
+            )
+    assert pc.total_number_of_particles() == 0
+
+
+@pytest.mark.skipif(
+    importlib.util.find_spec("pandas") is None, reason="pandas is not available"
+)
+def test_soa_pc_add_df_empty():
+    """An empty DataFrame adds no particles, whatever its column types are"""
+    import pandas as pd
+
+    pc = _make_soa_pc()
+    pc.add_real_comp("w", True)
+    names = ["x", "y", "z", "w"]
+    empty = pd.DataFrame(columns=names)
+    assert empty["x"].dtype == object
+    for local in (True, False):
+        pc.add_df(empty, local=local)
+        pc.add_df(empty[names[:3]], local=local, w=1.0)
+        pc.add_df(pd.DataFrame(columns=[*names, "idcpu"]), local=local)
+    assert pc.total_number_of_particles() == 0
+
+    # some ranks without particles
+    if amr.ParallelDescriptor.IOProcessor():
+        pc.add_df(pd.DataFrame({name: [0.1, 0.2] for name in names}))
+    else:
+        pc.add_df(empty)
+    assert pc.total_number_of_particles() == 2
+
+
+def test_soa_pc_add_arrays_neighbors():
+    """Tiles with neighbor particles raise instead of mixing them up"""
+    pc = _make_soa_pc()
+    proc_map = list(pc.particle_distribution_map(0).ProcessorMap())
+    rank = amr.ParallelDescriptor.MyProc()
+    if rank not in proc_map:
+        pytest.skip("This MPI rank owns no box")
+    x = np.full(4, 0.1)
+    pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    tile = pc.define_and_return_particle_tile(0, proc_map.index(rank), 0)
+    tile.set_num_neighbors(2)
+    with pytest.raises(RuntimeError, match="neighbor"):
+        pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    assert tile.num_real_particles == 4 and tile.num_neighbor_particles == 2
+
+    tile.set_num_neighbors(0)
+    pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    assert tile.num_real_particles == 8
+
+
+def test_soa_pc_add_arrays_tile_size(monkeypatch):
+    """More particles than AMReX can count in a tile raise"""
+    import amrex.extensions.ParticleContainer as ext
+
+    assert ext._MAX_TILE_SIZE == np.iinfo(np.int32).max
+    pc = _make_soa_pc()
+    if not _owns_box(pc.particle_distribution_map(0)):
+        pytest.skip("This MPI rank owns no box")
+    # pretend that a tile holds only 10 particles
+    monkeypatch.setattr(ext, "_MAX_TILE_SIZE", 10)
+    x = np.full(6, 0.1)
+    pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    with pytest.raises(ValueError, match="up to 10 particles"):
+        pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    pc.add_arrays(x=x[:4], y=x[:4], z=x[:4], distribute="none")
+    assert pc.total_number_of_particles(True, True) == 10
+
+
+def test_soa_pc_add_arrays_resize_fails(monkeypatch):
+    """A tile that cannot grow, e.g., out of memory, is restored"""
+    import amrex.extensions.ParticleContainer as ext
+
+    pc = _make_soa_pc()
+    proc_map = list(pc.particle_distribution_map(0).ProcessorMap())
+    rank = amr.ParallelDescriptor.MyProc()
+    if rank not in proc_map:
+        pytest.skip("This MPI rank owns no box")
+    x = np.array([0.1, 0.2, 0.3])
+    pc.add_arrays(x=x, y=x, z=x, distribute="none")
+    before = _particle_columns(pc)
+
+    class FailingTile:
+        """Fails to grow after the ids and x, like AMReX without memory"""
+
+        def __init__(self, tile):
+            self._tile = tile
+
+        def __getattr__(self, name):
+            return getattr(self._tile, name)
+
+        def resize(self, size):
+            if size > self._tile.size:
+                soa = self._tile.get_struct_of_arrays()
+                soa.get_idcpu_data().resize(size)
+                soa.get_real_data(0).resize(size)
+                raise MemoryError()
+            self._tile.resize(size)
+
+    prepare_insert = ext._prepare_insert
+
+    def failing_prepare_insert(*args):
+        plan = prepare_insert(*args)
+        return dict(plan, tile=FailingTile(plan["tile"]))
+
+    with monkeypatch.context() as m:
+        m.setattr(ext, "_prepare_insert", failing_prepare_insert)
+        with pytest.raises(MemoryError):
+            pc.add_arrays(x=x, y=x, z=x, distribute="none")
+
+    tile = pc.define_and_return_particle_tile(0, proc_map.index(rank), 0)
+    soa = tile.get_struct_of_arrays()
+    sizes = [soa.get_real_data(i).size() for i in range(soa.num_real_comps)]
+    assert [tile.size, soa.get_idcpu_data().size(), *sizes] == [3] * 5
+    after = _particle_columns(pc)
+    for name, values in before.items():
+        np.testing.assert_array_equal(after[name], values)
+
+
+def test_soa_pc_add_arrays_undefined():
+    """A container without geometry raises on all ranks, also without particles"""
+    pc = _make_soa_pc(defined=False)
+    for data in (None, {}, {"x": [0.5], "y": [0.5], "z": [0.5]}):
+        for local in (True, False):
+            with pytest.raises(RuntimeError, match="not defined"):
+                pc.add_arrays(data, local=local)
+    with pytest.raises(RuntimeError, match="not defined"):
+        pc.geom(0)
+    with pytest.raises(RuntimeError, match="not defined"):
+        pc.define_and_return_particle_tile(0, 0, 0)
+
+
+def test_soa_pc_define_tile_range():
+    """Tiles of levels and grids that do not exist raise"""
+    pc = _make_soa_pc()
+    num_grids = pc.particle_box_array(0).size
+    for level, grid in ((-1, 0), (1, 0), (0, -1), (0, num_grids)):
+        with pytest.raises(IndexError):
+            pc.define_and_return_particle_tile(level, grid, 0)
+    for level in (-1, 1):
+        with pytest.raises(IndexError):
+            pc.geom(level)
+    assert pc.geom(0).ProbHi(2) == 1.0
+
+
+@pytest.mark.parametrize("distribute", ["redistribute", "none"])
+def test_soa_pc_add_arrays_amrcore(distribute):
+    """A container that was made from an AmrCore before its levels"""
+
+    class Core(amr.AmrCore):
+        def make_new_level_from_scratch(self, lev, time, ba, dm):
+            pass
+
+        def make_new_level_from_coarse(self, lev, time, ba, dm):
+            pass
+
+        def remake_level(self, lev, time, ba, dm):
+            pass
+
+        def clear_level(self, lev):
+            pass
+
+        def error_est(self, lev, tags, time, ngrow):
+            pass
+
+    real_box = amr.RealBox(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+    n_cell = amr.Vector_int([16, 16, 16])
+    core = Core(real_box, 0, n_cell, 0, amr.Vector_IntVect([]), [0, 0, 0])
+    pc = amr.ParticleContainer_pureSoA_3_0_default(core.get_par_gdb())
+    x = np.array([0.4, 0.5])
+
+    # no levels yet
+    with pytest.raises(IndexError):
+        pc.add_arrays(x=x, y=x, z=x, distribute=distribute)
+
+    core.init_from_scratch(0.0)
+    io = amr.ParallelDescriptor.IOProcessor()
+    root = set(pc.particle_distribution_map(0).ProcessorMap()) >= {
+        amr.ParallelDescriptor.IOProcessorNumber()
+    }
+    if root:
+        pc.add_arrays(
+            dict(x=x, y=x, z=x) if io else None, local=False, distribute=distribute
+        )
+        assert pc.total_number_of_particles() == 2
+
+
+@pytest.mark.skipif(not _has_cuda_cupy(), reason="CuPy with a CUDA device required")
+def test_soa_pc_add_arrays_self_view_stream():
+    """Views of the receiving tile are copied before its memory is freed"""
+    import time
+
+    import cupy as cp
+
+    import amrex.extensions.ParticleContainer as ext
+
+    done = []
+
+    def slow_work(_):
+        time.sleep(0.5)
+        done.append(True)
+
+    n = 1000
+    src = cp.arange(n, dtype=cp.float64)
+    # another stream than the one of AMReX
+    with cp.cuda.Stream() as stream:
+        # the memory pool of the stream can reuse this memory: allocating new
+        # device memory could wait for the stream, too
+        del_me = src.copy()
+        stream.synchronize()
+        del del_me
+
+        # work that delays the copy
+        stream.launch_host_func(slow_work, None)
+        copied = ext._copy_column("cupy", src)
+        done_on_return = bool(done)
+        # always wait here: slow_work needs the GIL, which later calls hold
+        stream.synchronize()
+    assert done_on_return, "the copy was not finished on return"
+    np.testing.assert_array_equal(cp.asnumpy(copied), np.arange(n))
