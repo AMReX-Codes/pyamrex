@@ -3,7 +3,7 @@
 Downstream Nanobind Extensions
 ==============================
 
-pyAMReX 27.01 changes its native binding ABI from pybind11 to nanobind 3.1.
+pyAMReX 27.02 changes its native binding ABI from pybind11 to nanobind 3.1.
 The public Python package names and the historical private extension basenames
 are unchanged, but downstream native extensions must rebuild and migrate their
 bindings in the same release cycle.
