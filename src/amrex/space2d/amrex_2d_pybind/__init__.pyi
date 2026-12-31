@@ -1482,7 +1482,8 @@ class Array4_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -1491,8 +1492,8 @@ class Array4_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -1645,6 +1646,8 @@ class Array4_float:
     def to_host(self) -> numpy.typing.NDArray[numpy.float32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -1761,7 +1764,8 @@ class Array4_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -1770,8 +1774,8 @@ class Array4_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -1924,6 +1928,8 @@ class Array4_double:
     def to_host(self) -> numpy.typing.NDArray[numpy.float64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2142,6 +2148,8 @@ class Array4_longdouble:
     def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2258,7 +2266,8 @@ class Array4_float_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -2267,8 +2276,8 @@ class Array4_float_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -2399,6 +2408,8 @@ class Array4_float_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.float32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2515,7 +2526,8 @@ class Array4_double_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -2524,8 +2536,8 @@ class Array4_double_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -2656,6 +2668,8 @@ class Array4_double_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.float64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2854,6 +2868,8 @@ class Array4_longdouble_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -2970,7 +2986,8 @@ class Array4_cfloat:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -2979,8 +2996,8 @@ class Array4_cfloat:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -3144,6 +3161,8 @@ class Array4_cfloat:
     def to_host(self) -> numpy.typing.NDArray[numpy.complex64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3260,7 +3279,8 @@ class Array4_cdouble:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -3269,8 +3289,8 @@ class Array4_cdouble:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -3434,6 +3454,8 @@ class Array4_cdouble:
     def to_host(self) -> numpy.typing.NDArray[numpy.complex128]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3550,7 +3572,8 @@ class Array4_cfloat_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -3559,8 +3582,8 @@ class Array4_cfloat_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -3698,6 +3721,8 @@ class Array4_cfloat_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.complex64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -3814,7 +3839,8 @@ class Array4_cdouble_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -3823,8 +3849,8 @@ class Array4_cdouble_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -3964,6 +3990,8 @@ class Array4_cdouble_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.complex128]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4080,7 +4108,8 @@ class Array4_short:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -4089,8 +4118,8 @@ class Array4_short:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -4243,6 +4272,8 @@ class Array4_short:
     def to_host(self) -> numpy.typing.NDArray[numpy.int16]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4359,7 +4390,8 @@ class Array4_int:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -4368,8 +4400,8 @@ class Array4_int:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -4522,6 +4554,8 @@ class Array4_int:
     def to_host(self) -> numpy.typing.NDArray[numpy.int32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4638,7 +4672,8 @@ class Array4_long:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -4647,8 +4682,8 @@ class Array4_long:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -4801,6 +4836,8 @@ class Array4_long:
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -4917,7 +4954,8 @@ class Array4_longlong:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -4926,8 +4964,8 @@ class Array4_longlong:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -5080,6 +5118,8 @@ class Array4_longlong:
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5196,7 +5236,8 @@ class Array4_short_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -5205,8 +5246,8 @@ class Array4_short_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -5337,6 +5378,8 @@ class Array4_short_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.int16]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5453,7 +5496,8 @@ class Array4_int_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -5462,8 +5506,8 @@ class Array4_int_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -5594,6 +5638,8 @@ class Array4_int_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.int32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5710,7 +5756,8 @@ class Array4_long_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -5719,8 +5766,8 @@ class Array4_long_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -5851,6 +5898,8 @@ class Array4_long_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -5967,7 +6016,8 @@ class Array4_longlong_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -5976,8 +6026,8 @@ class Array4_longlong_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -6110,6 +6160,8 @@ class Array4_longlong_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -6226,7 +6278,8 @@ class Array4_ushort:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -6235,8 +6288,8 @@ class Array4_ushort:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -6389,6 +6442,8 @@ class Array4_ushort:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint16]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -6505,7 +6560,8 @@ class Array4_uint:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -6514,8 +6570,8 @@ class Array4_uint:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -6668,6 +6724,8 @@ class Array4_uint:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -6784,7 +6842,8 @@ class Array4_ulong:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -6793,8 +6852,8 @@ class Array4_ulong:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -6947,6 +7006,8 @@ class Array4_ulong:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -7063,7 +7124,8 @@ class Array4_ulonglong:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -7072,8 +7134,8 @@ class Array4_ulonglong:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -7226,6 +7288,8 @@ class Array4_ulonglong:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -7342,7 +7406,8 @@ class Array4_ushort_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -7351,8 +7416,8 @@ class Array4_ushort_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -7483,6 +7548,8 @@ class Array4_ushort_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint16]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -7599,7 +7666,8 @@ class Array4_uint_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -7608,8 +7676,8 @@ class Array4_uint_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -7740,6 +7808,8 @@ class Array4_uint_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint32]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -7856,7 +7926,8 @@ class Array4_ulong_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -7865,8 +7936,8 @@ class Array4_ulong_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -7997,6 +8068,8 @@ class Array4_ulong_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -8113,7 +8186,8 @@ class Array4_ulonglong_const:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -8122,8 +8196,8 @@ class Array4_ulonglong_const:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -8256,6 +8330,8 @@ class Array4_ulonglong_const:
     def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
         """
         Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+
+        Raises if the Array4 has no memory, e.g., because its fab is not allocated.
         """
     def to_numpy(self, copy=False, order="F"):
         """
@@ -8379,7 +8455,8 @@ class SmallMatrix_6x6_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -8388,8 +8465,8 @@ class SmallMatrix_6x6_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -8642,7 +8719,8 @@ class SmallMatrix_6x1_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -8651,8 +8729,8 @@ class SmallMatrix_6x1_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -8948,7 +9026,8 @@ class SmallMatrix_1x6_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -8957,8 +9036,8 @@ class SmallMatrix_1x6_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -9251,7 +9330,8 @@ class SmallMatrix_6x6_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -9260,8 +9340,8 @@ class SmallMatrix_6x6_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -9514,7 +9594,8 @@ class SmallMatrix_6x1_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -9523,8 +9604,8 @@ class SmallMatrix_6x1_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -9820,7 +9901,8 @@ class SmallMatrix_1x6_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -9829,8 +9911,8 @@ class SmallMatrix_1x6_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -10810,7 +10892,8 @@ class SmallMatrix_3x6_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -10819,8 +10902,8 @@ class SmallMatrix_3x6_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -11062,7 +11145,8 @@ class SmallMatrix_1x3_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -11071,8 +11155,8 @@ class SmallMatrix_1x3_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -11314,7 +11398,8 @@ class SmallMatrix_6x3_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -11323,8 +11408,8 @@ class SmallMatrix_6x3_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -11556,7 +11641,8 @@ class SmallMatrix_3x1_F_SI1_float:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -11565,8 +11651,8 @@ class SmallMatrix_3x1_F_SI1_float:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -11808,7 +11894,8 @@ class SmallMatrix_3x6_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -11817,8 +11904,8 @@ class SmallMatrix_3x6_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -12060,7 +12147,8 @@ class SmallMatrix_1x3_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -12069,8 +12157,8 @@ class SmallMatrix_1x3_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -12312,7 +12400,8 @@ class SmallMatrix_6x3_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -12321,8 +12410,8 @@ class SmallMatrix_6x3_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -12554,7 +12643,8 @@ class SmallMatrix_3x1_F_SI1_double:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -12563,8 +12653,8 @@ class SmallMatrix_3x1_F_SI1_double:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -13574,7 +13664,8 @@ class Vector_Real:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -13583,8 +13674,8 @@ class Vector_Real:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -13755,7 +13846,8 @@ class Vector_int:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -13764,8 +13856,8 @@ class Vector_int:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -13936,7 +14028,8 @@ class Vector_Long:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -13945,8 +14038,8 @@ class Vector_Long:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -15268,7 +15361,8 @@ class BaseFab_Real:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -15277,8 +15371,8 @@ class BaseFab_Real:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -15295,20 +15389,6 @@ class BaseFab_Real:
         self, arg0: Box, arg1: typing.SupportsInt | typing.SupportsIndex, arg2: Arena
     ) -> None: ...
     @typing.overload
-    def __init__(
-        self,
-        arg0: Box,
-        arg1: typing.SupportsInt | typing.SupportsIndex,
-        arg2: typing.SupportsFloat | typing.SupportsIndex,
-    ) -> None: ...
-    @typing.overload
-    def __init__(
-        self,
-        arg0: Box,
-        arg1: typing.SupportsInt | typing.SupportsIndex,
-        arg2: typing.SupportsFloat | typing.SupportsIndex,
-    ) -> None: ...
-    @typing.overload
     def __init__(self, arg0: Array4_double) -> None: ...
     @typing.overload
     def __init__(self, arg0: Array4_double, arg1: IndexType) -> None: ...
@@ -15322,10 +15402,10 @@ class BaseFab_Real:
     def box(self) -> Box: ...
     def clear(self) -> None: ...
     def const_array(self) -> Array4_double_const: ...
-    def hi_vect(self) -> int: ...
+    def hi_vect(self) -> IntVect2D: ...
     def is_allocated(self) -> bool: ...
     def length(self) -> IntVect2D: ...
-    def lo_vect(self) -> int: ...
+    def lo_vect(self) -> IntVect2D: ...
     @typing.overload
     def n_bytes(self) -> int: ...
     @typing.overload
@@ -15340,7 +15420,12 @@ class BaseFab_Real:
     ) -> None: ...
     def size(self) -> int: ...
     def small_end(self) -> IntVect2D: ...
-    def to_host(self) -> BaseFab_Real: ...
+    def to_host(self) -> BaseFab_Real:
+        """
+        Copy to a new fab in host memory.
+
+        Raises if this fab has elements, but is not allocated.
+        """
     @property
     def __array_interface__(self) -> dict: ...
     @property
@@ -15626,20 +15711,6 @@ class FArrayBox(BaseFab_Real):
         arg2: bool,
         arg3: bool,
         arg4: Arena,
-    ) -> None: ...
-    @typing.overload
-    def __init__(
-        self,
-        arg0: Box,
-        arg1: typing.SupportsInt | typing.SupportsIndex,
-        arg2: typing.SupportsFloat | typing.SupportsIndex,
-    ) -> None: ...
-    @typing.overload
-    def __init__(
-        self,
-        arg0: Box,
-        arg1: typing.SupportsInt | typing.SupportsIndex,
-        arg2: typing.SupportsFloat | typing.SupportsIndex,
     ) -> None: ...
     @typing.overload
     def __init__(self, arg0: Array4_double) -> None: ...
@@ -18925,7 +18996,8 @@ class PODVector_real_pinned:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -18934,8 +19006,8 @@ class PODVector_real_pinned:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -19364,7 +19436,8 @@ class PODVector_real_arena:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -19373,8 +19446,8 @@ class PODVector_real_arena:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -19803,7 +19876,8 @@ class PODVector_real_std:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -19812,8 +19886,8 @@ class PODVector_real_std:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -20242,7 +20316,8 @@ class PODVector_real_polymorphic:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -20251,8 +20326,8 @@ class PODVector_real_polymorphic:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -20681,7 +20756,8 @@ class PODVector_int_pinned:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -20690,8 +20766,8 @@ class PODVector_int_pinned:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -21120,7 +21196,8 @@ class PODVector_int_arena:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -21129,8 +21206,8 @@ class PODVector_int_arena:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -21559,7 +21636,8 @@ class PODVector_int_std:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -21568,8 +21646,8 @@ class PODVector_int_std:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -21998,7 +22076,8 @@ class PODVector_int_polymorphic:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -22007,8 +22086,8 @@ class PODVector_int_polymorphic:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -22437,7 +22516,8 @@ class PODVector_uint64_pinned:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -22446,8 +22526,8 @@ class PODVector_uint64_pinned:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -22876,7 +22956,8 @@ class PODVector_uint64_arena:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -22885,8 +22966,8 @@ class PODVector_uint64_arena:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -23315,7 +23396,8 @@ class PODVector_uint64_std:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -23324,8 +23406,8 @@ class PODVector_uint64_std:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -23754,7 +23836,8 @@ class PODVector_uint64_polymorphic:
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -23763,8 +23846,8 @@ class PODVector_uint64_polymorphic:
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         """
     def __dlpack_device__(self) -> tuple[int, int]:
         """
@@ -26178,6 +26261,7 @@ class ParticleContainer_pureSoA_2_0_pinned:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -26681,6 +26765,7 @@ class ParticleContainer_pureSoA_2_0_default:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -27184,6 +27269,7 @@ class ParticleContainer_pureSoA_2_0_arena:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -27687,6 +27773,7 @@ class ParticleContainer_pureSoA_2_0_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -30060,6 +30147,7 @@ class ParticleContainer_2_1_3_1_pinned:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -30578,6 +30666,7 @@ class ParticleContainer_2_1_3_1_default:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -31096,6 +31185,7 @@ class ParticleContainer_2_1_3_1_arena:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -31614,6 +31704,7 @@ class ParticleContainer_2_1_3_1_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -33887,6 +33978,7 @@ class ParticleContainer_16_4_0_0_pinned:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -34405,6 +34497,7 @@ class ParticleContainer_16_4_0_0_default:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -34923,6 +35016,7 @@ class ParticleContainer_16_4_0_0_arena:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -35441,6 +35535,7 @@ class ParticleContainer_16_4_0_0_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -36387,6 +36482,7 @@ class ParticleContainer_pureSoA_11_0_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -37333,6 +37429,7 @@ class ParticleContainer_pureSoA_6_0_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -38279,6 +38376,7 @@ class ParticleContainer_pureSoA_7_0_polymorphic:
         Returns
         -------
         A concatenated pandas.DataFrame with particles from all levels.
+        ``idcpu`` is a regular column, the index is a running row number.
 
         Returns None if no particles were found.
         If local=False, then all ranks but the root_rank will return None.
@@ -38918,13 +39016,25 @@ def make_valid(arg0: typing.SupportsInt | typing.SupportsIndex) -> int: ...
 def max(arg0: RealVect, arg1: RealVect) -> RealVect: ...
 def min(arg0: RealVect, arg1: RealVect) -> RealVect: ...
 def pack_cpus(
-    arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
-    arg1: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
-) -> None: ...
+    idcpus: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+    cpus: typing.Annotated[numpy.typing.ArrayLike, numpy.int64],
+) -> None:
+    """
+    Write particle cpus into a 1D array of idcpus, in place, and keep their ids.
+
+    Raises without writing if idcpus is read-only or cannot be accessed as uint64 without a copy, or if a cpu is not in the range from 0 to 2**24 - 1.
+    """
+
 def pack_ids(
-    arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
-    arg1: typing.Annotated[numpy.typing.ArrayLike, numpy.int64],
-) -> None: ...
+    idcpus: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
+    ids: typing.Annotated[numpy.typing.ArrayLike, numpy.int64],
+) -> None:
+    """
+    Write particle ids into a 1D array of idcpus, in place, and keep their cpus.
+
+    Raises without writing if idcpus is read-only or cannot be accessed as uint64 without a copy, or if the absolute value of an id is larger than 2**39 - 1.
+    """
+
 @typing.overload
 def refine(arg0: Dim3, arg1: IntVect1D) -> Dim3: ...
 @typing.overload
