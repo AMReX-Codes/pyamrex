@@ -43,7 +43,8 @@ namespace
     {
         // not aligned_array_t: that would copy a misaligned target
         py::array_t<uint64_t> idcpus(target);
-        if (pyAMReX::is_temporary(idcpus)) {
+        // without elements, e.g., from an empty PODVector, there are no writes to lose
+        if (idcpus.size() > 0 && pyAMReX::is_temporary(idcpus)) {
             throw py::type_error(name + " writes to its first argument, but this object cannot be "
                 "accessed as a uint64 array without a copy. Pass, e.g., a NumPy array with "
                 "dtype=numpy.uint64.");

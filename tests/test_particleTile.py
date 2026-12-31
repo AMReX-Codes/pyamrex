@@ -310,6 +310,15 @@ def test_ptile_pack_targets():
         assert not np.any(target)
 
 
+def test_ptile_pack_empty():
+    """No particles, e.g., in a loop over tiles"""
+    for target in (amr.PODVector_uint64_pinned(), np.zeros(0, dtype=np.uint64)):
+        amr.pack_ids(target, np.arange(0))
+        amr.pack_cpus(target, np.arange(0))
+        with pytest.raises(RuntimeError, match="sizes do not match"):
+            amr.pack_ids(target, [1])
+
+
 def test_ptile_pack_range():
     """Values that do not fit must not change other parts of an idcpu"""
     max_id = min(2**39 - 1, np.iinfo(amr.unpack_ids(np.uint64([0])).dtype).max)
