@@ -27,6 +27,58 @@ def test_basefab_to_host():
     np.testing.assert_allclose(x1, x2)
 
 
+def test_basefab_to_host_values():
+    """Copies all components, also from host memory that AMReX does not own"""
+    single = amr.Config.precision == "SINGLE"
+    Array4 = amr.Array4_float if single else amr.Array4_double
+    x = np.arange(24, dtype=np.float32 if single else np.float64).reshape(2, 3, 4)
+    pinned = amr.BaseFab_Real(amr.Box((-1, 0, 0), (2, 2, 1)), 3, amr.The_Pinned_Arena())
+    view = np.array(pinned, copy=False)
+    view[...] = np.arange(view.size).reshape(view.shape)
+
+    for fab, expected in (
+        (amr.BaseFab_Real(Array4(x)), x[np.newaxis]),
+        (amr.FArrayBox(Array4(x)), x[np.newaxis]),
+        (pinned, view),
+    ):
+        copy = fab.to_host()
+        assert copy.box().small_end == fab.box().small_end
+        assert copy.box().big_end == fab.box().big_end
+        actual = np.array(copy, copy=False)
+        np.testing.assert_array_equal(actual, expected)
+        assert not np.shares_memory(actual, expected)
+
+
+def test_fab_to_host_no_memory():
+    """Raises if there are elements, but no memory for them"""
+    box = amr.Box((0, 0, 0), (3, 2, 1))
+    unallocated = amr.FArrayBox(box, 2, False, False, None)
+    cleared = amr.BaseFab_Real(box, 2, amr.The_Arena())
+    cleared.clear()
+    for fab in (unallocated, cleared):
+        assert not fab.is_allocated()
+        with pytest.raises(ValueError, match="no memory"):
+            fab.to_host()
+        with pytest.raises(BufferError, match="no memory"):
+            np.from_dlpack(fab)
+        with pytest.raises(ValueError, match="no memory"):
+            np.array(fab, copy=False)
+
+    # no elements
+    for fab in (amr.BaseFab_Real(), amr.FArrayBox()):
+        assert not fab.to_host().is_allocated()
+        assert np.array(fab, copy=False).size == 0
+
+
+@pytest.mark.parametrize("fab_type", [amr.BaseFab_Real, amr.FArrayBox])
+def test_fab_rejects_number_as_pointer(fab_type):
+    """A number is not the address of memory"""
+    box = amr.Box((0, 0, 0), (3, 2, 1))
+    for number in (3.0, 3, np.float64(3.0), np.float32(3.0)):
+        with pytest.raises(TypeError):
+            fab_type(box, 1, number)
+
+
 def test_basefab_array4_constructor_keeps_array4_alive(
     assert_keeps_python_alive, make_real_array4
 ):

@@ -240,7 +240,8 @@ namespace pyAMReX::dlpack
         Raises
         ------
         BufferError
-            If an unsupported device transfer or copy is requested.
+            If an unsupported device transfer or copy is requested, or if the
+            object has elements but no memory, e.g., an unallocated fab.
 
         Notes
         -----
@@ -249,8 +250,8 @@ namespace pyAMReX::dlpack
         freed (i.e., the consuming array garbage collected) before
         amrex.finalize().
 
-        Legacy "dltensor" capsules cannot communicate read-only tensors;
-        like __array_interface__, such exports are marked writable.
+        Legacy "dltensor" capsules cannot communicate read-only tensors:
+        such exports are marked writable.
         )doc";
 
     inline constexpr char const dlpack_device_doc[] = R"doc(

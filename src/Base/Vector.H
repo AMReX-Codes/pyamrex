@@ -6,6 +6,7 @@
 #pragma once
 
 #include "pyAMReX.H"
+#include "Base/ArrayInterface.H"
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_Vector.H>
@@ -82,7 +83,7 @@ void make_Vector(py::module &m, std::string typestr)
     {
       py_vect
         .def_property_readonly("__array_interface__", [](Vector_type const & vector) {
-            return array_interface(vector);
+            return pyAMReX::numpy_array_interface(array_interface(vector));
         })
         .def_property_readonly("__cuda_array_interface__", [](Vector_type const & vector) {
             // Nvidia GPUs: __cuda_array_interface__ v3

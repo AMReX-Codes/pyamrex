@@ -49,6 +49,23 @@ def test_array_interface():
     assert arr[1] == podv[1] == 5
 
 
+def test_array_interface_empty():
+    """Empty containers show an empty array and not a null pointer
+
+    NumPy before 2.4 does not support null pointers.
+    """
+    for vec in (
+        amr.PODVector_real_std(),
+        amr.PODVector_uint64_pinned(),
+        amr.Vector_int(),
+        amr.ArrayOfStructs_2_1_default(),
+    ):
+        assert vec.__array_interface__["data"][0] != 0
+        arr = np.array(vec, copy=False)
+        assert arr.shape == (0,)
+        assert arr.dtype == np.dtype(vec.__array_interface__.get("descr", arr.dtype))
+
+
 def test_canonical_dtype():
     """NumPy's one scalar type per kind and size, on any C data model"""
     for vec in (

@@ -331,6 +331,150 @@ def test_array4_rejects_readonly():
     assert amr.Array4_double_const(x)[1, 2, 1] == amr.Array4_double(x)[1, 2, 1] == 21
 
 
+def test_array4_const_exports_readonly():
+    """NumPy views of a const Array4 cannot write, also if its source is writeable"""
+    x = np.arange(24.0).reshape(2, 3, 4)
+    a4 = amr.Array4_double_const(x)
+    for view in (
+        np.array(a4, copy=False),
+        np.asarray(a4),
+        a4.to_numpy(),
+        a4.to_numpy(order="C"),
+        np.from_dlpack(a4),
+    ):
+        assert np.shares_memory(view, x)
+        assert not view.flags.writeable
+
+    # copies and views of a non-const Array4 are writeable
+    assert a4.to_numpy(copy=True).flags.writeable
+    assert amr.Array4_double(x).to_numpy().flags.writeable
+
+    # PyTorch does not support the read-only flag for device arrays
+    assert a4.__cuda_array_interface__["data"] == (x.ctypes.data, False)
+
+
+def test_array4_index_bounds():
+    """Raises instead of accessing memory next to the elements"""
+    x = np.arange(24.0).reshape(2, 3, 4)
+    a4 = amr.Array4_double(x)
+    const = amr.Array4_double_const(x)
+    assert a4[3, 2, 1] == const[3, 2, 1, 0] == a4[amr.IntVect(3, 2, 1)] == 23
+
+    before = x.copy()
+    for index in (
+        (4, 0, 0),
+        (0, 3, 0),
+        (0, 0, 2),
+        # not from the end
+        (-1, 0, 0),
+        (0, -1, 0),
+        (0, 0, -1),
+        (0, 0, 0, 1),
+        (0, 0, 0, -1),
+        (2**31 - 1, 0, 0),
+        (-(2**31), 0, 0),
+    ):
+        keys = [index]
+        if len(index) == 3:
+            keys.append(amr.IntVect(*index))
+        for key in keys:
+            with pytest.raises(IndexError, match="out of bounds"):
+                a4[key]
+            with pytest.raises(IndexError, match="out of bounds"):
+                const[key]
+            with pytest.raises(IndexError, match="out of bounds"):
+                a4[key] = 42.0
+    np.testing.assert_array_equal(x, before)
+
+    # no elements
+    for empty in (amr.Array4_double(), amr.Array4_double(x[:0])):
+        with pytest.raises(IndexError):
+            empty[0, 0, 0]
+
+
+def test_array4_index_bounds_guard_cells():
+    """Indices are those of the box, which can be negative"""
+    box = amr.Box((-2, 0, 1), (3, 4, 5))
+    fab = amr.BaseFab_Real(box, 2, amr.The_Pinned_Arena())
+    np.array(fab, copy=False)[...] = 0.0
+    a4 = fab.array()
+
+    a4[-2, 0, 1] = 1.0
+    a4[3, 4, 5, 1] = 2.0
+    view = np.array(fab, copy=False)
+    assert view[0, 0, 0, 0] == a4[-2, 0, 1] == 1.0
+    assert view[1, -1, -1, -1] == a4[3, 4, 5, 1] == 2.0
+
+    for index in ((-3, 0, 1), (4, 0, 1), (0, 5, 1), (0, 0, 0), (0, 0, 6), (0, 0, 1, 2)):
+        with pytest.raises(IndexError, match="out of bounds"):
+            a4[index]
+
+
+def test_array4_component_range():
+    """Raises for components that do not exist"""
+    mem = amr.BaseFab_Real(amr.Box((0, 0, 0), (3, 2, 1)), 3, amr.The_Pinned_Arena())
+    view = np.array(mem, copy=False)
+    view[...] = np.arange(view.size).reshape(view.shape)
+    a4 = mem.array()
+    Array4 = type(a4)
+
+    for args, expected in (
+        ((0,), view),
+        ((2,), view[2:]),
+        ((3,), view[3:]),
+        ((0, 3), view),
+        ((1, 2), view[1:]),
+        ((1, 1), view[1:2]),
+        ((1, 0), view[1:1]),
+        ((3, 0), view[3:]),
+    ):
+        part = Array4(a4, *args)
+        assert part.nComp == len(expected)
+        np.testing.assert_array_equal(np.array(part, copy=False), expected)
+
+    int_max = np.iinfo(np.intc).max
+    for args in (
+        (-1,),
+        (4,),
+        (-int_max - 1,),
+        (-1, 1),
+        (0, 4),
+        (2, 2),
+        (3, 1),
+        (0, -1),
+        (1, int_max),
+        (int_max, int_max),
+    ):
+        with pytest.raises(ValueError, match="component"):
+            Array4(a4, *args)
+
+    # a part of a part
+    with pytest.raises(ValueError, match="component"):
+        Array4(Array4(a4, 1, 1), 1, 1)
+
+
+def test_array4_no_memory():
+    """Raises for elements that do not exist, e.g., of an unallocated fab"""
+    fab = amr.FArrayBox(amr.Box((0, 0, 0), (3, 2, 1)), 2, False, False, None)
+    a4 = fab.array()
+    # with an offset to the null pointer
+    for arr in (a4, fab.const_array(), type(a4)(a4, 1), type(a4)(a4, 1, 1)):
+        with pytest.raises(ValueError, match="no memory"):
+            arr[0, 0, 0]
+        with pytest.raises(ValueError, match="no memory"):
+            arr.to_host()
+        with pytest.raises(ValueError, match="no memory"):
+            arr.to_numpy(copy=True)
+        with pytest.raises(BufferError, match="no memory"):
+            np.from_dlpack(arr)
+        with pytest.raises(ValueError, match="no memory"):
+            np.array(arr, copy=False)
+        with pytest.raises(ValueError, match="no memory"):
+            arr.to_numpy()
+    with pytest.raises(ValueError, match="no memory"):
+        a4[0, 0, 0] = 1.0
+
+
 def test_array4_rejects_ndim():
     """Raises for anything but 3D, independent of amrex.throw_exception"""
     for shape in ((), (4,), (3, 4), (1, 2, 3, 4), (3, 0)):
@@ -362,7 +506,9 @@ def test_array4_zero_size():
     # no memory
     a4 = amr.Array4_double()
     assert a4.size == 0
-    assert a4.__array_interface__["shape"] == (0, 0, 0, 0)
+    assert np.array(a4, copy=False).shape == (0, 0, 0, 0)
+    # NumPy before 2.4 does not support null pointers
+    assert a4.__array_interface__["data"][0] != 0
     assert a4.to_numpy(copy=True).size == 0
 
 
