@@ -56,7 +56,7 @@ def test_empty_device_vector_uses_selected_device_ordinal():
     assert values.__dlpack_device__() == empty_device
 
 
-def test_array4_dlpack_dpnp_to_host(mfab_device):
+def test_array4_dlpack_dpnp_to_host(mfab_device, from_dlpack):
     pytest.importorskip("dpnp")
 
     # np.from_dlpack(..., device="cpu") triggers a producer-side
@@ -64,7 +64,7 @@ def test_array4_dlpack_dpnp_to_host(mfab_device):
     mfab_device.set_val(7.0)
     for mfi in mfab_device:
         arr = mfab_device.array(mfi)
-        host = np.from_dlpack(arr, device="cpu")
+        host = from_dlpack(arr, device="cpu")
         assert np.all(host == 7.0)
 
         with pytest.raises(BufferError):

@@ -195,7 +195,7 @@ def test_to_device_from_device_vector():
     )
 
 
-def test_podvector_dlpack():
+def test_podvector_dlpack(dlpack_writeable, from_dlpack):
     import numpy as np
 
     podv = amr.PODVector_int_std()
@@ -209,13 +209,15 @@ def test_podvector_dlpack():
     view = np.from_dlpack(podv)
     assert view.ndim == 1
     assert view.shape == (4,)
-    view[2] = 3
-    assert podv[2] == 3
+    podv[2] = 3
+    assert view[2] == 3
+    assert view.flags.writeable == dlpack_writeable
 
     # isolated copy
-    copied = np.from_dlpack(podv, copy=True)
-    copied[0] = 42
-    assert podv[0] == 1
+    copied = from_dlpack(podv, copy=True)
+    podv[0] = 42
+    assert view[0] == 42
+    assert copied[0] == 1
 
 
 def test_podvector_dlpack_keeps_alive(assert_keeps_python_alive):
@@ -224,8 +226,8 @@ def test_podvector_dlpack_keeps_alive(assert_keeps_python_alive):
     podv = amr.PODVector_real_std()
     podv.push_back(1.0)
     view = assert_keeps_python_alive(podv, lambda: np.from_dlpack(podv))
-    view[0] = 2.0
-    assert podv[0] == 2.0
+    podv[0] = 2.0
+    assert view[0] == 2.0
 
 
 @pytest.mark.skipif(not amr.Config.have_gpu, reason="requires AMReX GPU support")
@@ -261,12 +263,12 @@ def test_podvector_dlpack_pinned():
 
     view = np.from_dlpack(pinned)
     np.testing.assert_array_equal(view, np.array([1.0, 2.0], dtype=view.dtype))
-    view[0] = 3.0
-    assert pinned[0] == 3.0
+    pinned[0] = 3.0
+    assert view[0] == 3.0
 
 
 @pytest.mark.skipif(not amr.Config.have_gpu, reason="requires AMReX GPU support")
-def test_podvector_dlpack_managed_host_view():
+def test_podvector_dlpack_managed_host_view(from_dlpack):
     # managed/shared (unified) memory is host-accessible even though its DLPack
     # device type is a device type (kDLCUDAManaged / kDLOneAPI / kDLROCM). A CPU
     # request must therefore be zero-copy: copy=False must succeed, not raise.
@@ -276,12 +278,12 @@ def test_podvector_dlpack_managed_host_view():
     for v in [1.0, 2.0, 3.0]:
         mv.push_back(v)
 
-    host = np.from_dlpack(mv, device="cpu", copy=False)
+    host = from_dlpack(mv, device="cpu", copy=False)
     np.testing.assert_array_equal(host, np.array([1.0, 2.0, 3.0]))
 
-    # zero-copy: writing through the host view modifies the source
-    host[0] = 9.0
-    assert mv[0] == 9.0
+    # zero-copy: the host view shows changes of the source
+    mv[0] = 9.0
+    assert host[0] == 9.0
 
 
 @pytest.mark.skipif(not amr.Config.have_gpu, reason="requires AMReX GPU support")

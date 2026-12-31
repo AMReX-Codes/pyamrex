@@ -25,7 +25,8 @@ jobs:
       name: Install Python
       with:
         # Intentionally the oldest supported Python version (python_requires
-        # in setup.py); the GNU@14 Debug job covers the newest one.
+        # in setup.py); the GNU@14 Debug job covers the newest one. The same
+        # applies to NumPy (requirements.txt), see below.
         python-version: '3.11'
     - name: Dependencies
       run: |
@@ -50,7 +51,14 @@ jobs:
         python3 -m pip install -U pip
         python3 -m pip install -U build packaging setuptools[core] wheel
         python3 -m pip install -U cmake pytest
+
+        # oldest supported NumPy version
+        oldest_numpy=$(sed -n 's/^numpy>=//p' requirements.txt)
+        python3 -m pip install "numpy==${oldest_numpy}"
         AMREX_MPI=ON python3 -m pip install -v .
+        # fails if another NumPy version is installed now
+        python3 -m pip install --no-index "numpy==${oldest_numpy}"
+
         python3 -c "import amrex.space1d as amr; print(amr.__version__)"
         python3 -c "import amrex.space2d as amr; print(amr.__version__)"
         python3 -c "import amrex.space3d as amr; print(amr.__version__)"
