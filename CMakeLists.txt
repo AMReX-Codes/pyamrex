@@ -314,7 +314,7 @@ set(pyAMReX_CUSTOM_TARGET_PREFIX "${_pyAMReX_CUSTOM_TARGET_PREFIX_DEFAULT}"
 add_custom_target(${pyAMReX_CUSTOM_TARGET_PREFIX}pip_wheel
     ${CMAKE_COMMAND} -E rm -f -r amrex-whl
     COMMAND
-        ${CMAKE_COMMAND} -E env PYAMREX_LIBDIR=${CMAKE_PYTHON_OUTPUT_DIRECTORY}/amrex/
+        ${CMAKE_COMMAND} -E env PYAMREX_LIBDIR=${CMAKE_PYTHON_OUTPUT_DIRECTORY}/amrex/ AMREX_MPI=${AMReX_MPI}
             ${Python_EXECUTABLE} -m pip ${PY_PIP_OPTIONS} wheel
             ${_pyAMReX_PIP_BUILD_ISOLATION_OPTION} --no-deps
             --wheel-dir=amrex-whl "${pyAMReX_SOURCE_DIR}"
@@ -327,8 +327,13 @@ add_custom_target(${pyAMReX_CUSTOM_TARGET_PREFIX}pip_wheel
 )
 
 # this will also upgrade/downgrade dependencies, e.g., when the version of numpy changes
+if(AMReX_MPI)
+    set(pyAMReX_REQUIREMENT_FILE "requirements_mpi.txt")
+else()
+    set(pyAMReX_REQUIREMENT_FILE "requirements.txt")
+endif()
 add_custom_target(${pyAMReX_CUSTOM_TARGET_PREFIX}pip_install_requirements
-    ${Python_EXECUTABLE} -m pip ${PY_PIP_OPTIONS} install ${PY_PIP_INSTALL_OPTIONS} -r "${pyAMReX_SOURCE_DIR}/requirements.txt"
+    ${Python_EXECUTABLE} -m pip ${PY_PIP_OPTIONS} install ${PY_PIP_INSTALL_OPTIONS} -r "${pyAMReX_SOURCE_DIR}/${pyAMReX_REQUIREMENT_FILE}"
     COMMAND_EXPAND_LISTS VERBATIM
     WORKING_DIRECTORY
         ${pyAMReX_BINARY_DIR}
