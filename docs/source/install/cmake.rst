@@ -98,6 +98,12 @@ CMake Option                    Default & Values                             Des
 ``Python_EXECUTABLE``           (newest found)                               Path to Python executable
 =============================== ============================================ ===========================================================
 
+.. note::
+
+   pyAMReX is a compiled package.
+   If you install it to a custom location with ``-DPY_PIP_INSTALL_OPTIONS="--prefix=<path>"``, then some Linux distributions (e.g., RHEL, Fedora and SUSE) use the directory ``<path>/lib64/pythonX.Y/site-packages`` instead of ``<path>/lib/pythonX.Y/site-packages``.
+   Set your ``PYTHONPATH`` accordingly and remove older pyAMReX versions from the other directory.
+
 pyAMReX can be configured in further detail with options from AMReX, which are documented in the AMReX manual:
 
 * `general AMReX build options <https://amrex-codes.github.io/amrex/docs_html/BuildingAMReX.html#customization-options>`__
