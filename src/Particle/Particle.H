@@ -268,7 +268,7 @@ void make_Particle(py::module &m)
             }
         )
         .def("cpu", [](const ParticleType &p) { const int m_cpu = p.cpu(); return m_cpu; })
-        .def("id", [](const ParticleType &p) { const int m_id = p.id(); return m_id; })
+        .def("id", [](const ParticleType &p) { const Long m_id = p.id(); return m_id; })
         .def("NextID", [](const ParticleType &p) {return p.NextID();})
         .def("NextID", [](const ParticleType &p, Long nextid) { p.NextID(nextid); })
         .def_property("x", [](ParticleType &p){ return p.pos(0);}, [](ParticleType &p, Real val){ p.m_pos[0] = val; })

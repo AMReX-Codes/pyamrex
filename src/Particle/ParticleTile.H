@@ -7,6 +7,8 @@
 
 #include "pyAMReX.H"
 
+#include "Base/CheckedIndex.H"
+
 #include <AMReX_BoxArray.H>
 #include <AMReX_GpuAllocators.H>
 #include <AMReX_IntVect.H>
@@ -41,6 +43,16 @@ void make_ParticleTileData(py::module &m)
         std::to_string(NArrayReal) + "_" +
         std::to_string(NArrayInt);
 
+    // AMReX does not check indices
+    auto const get_particle = [](ParticleTileDataType & ptd, int const v) -> SuperParticleType {
+        return ptd.getSuperParticle(static_cast<int>(
+            pyAMReX::checked_index(v, ptd.m_size, "ParticleTileData")));
+    };
+    auto const set_particle = [](ParticleTileDataType & ptd, SuperParticleType const & sp, int const v) {
+        ptd.setSuperParticle(sp, static_cast<int>(
+            pyAMReX::checked_index(v, ptd.m_size, "ParticleTileData")));
+    };
+
     py::class_<ParticleTileDataType>(m, particle_tile_data_type.c_str())
             .def(py::init())
 
@@ -48,13 +60,12 @@ void make_ParticleTileData(py::module &m)
             .def_property_readonly("m_num_runtime_real", [](ParticleTileDataType const & ptd){ return ptd.m_num_runtime_real; })
             .def_property_readonly("m_num_runtime_int", [](ParticleTileDataType const & ptd){ return ptd.m_num_runtime_int; })
 
-            .def("get_super_particle", [](ParticleTileDataType &pdt, int const v) -> SuperParticleType { return pdt.getSuperParticle(v); })
-            .def("set_super_particle", [](ParticleTileDataType &pdt, SuperParticleType const& sp, int const v) { pdt.setSuperParticle(sp, v); })
+            .def("get_super_particle", get_particle)
+            .def("set_super_particle", set_particle)
             // setter & getter
-            .def("__setitem__", [](ParticleTileDataType &pdt, int const v,
-                                   SuperParticleType const value) { pdt.setSuperParticle(value, v); })
-            .def("__getitem__",
-                 [](ParticleTileDataType &pdt, int const v) { return pdt.getSuperParticle(v); })
+            .def("__setitem__", [set_particle](ParticleTileDataType & ptd, int const v,
+                                               SuperParticleType const & value) { set_particle(ptd, value, v); })
+            .def("__getitem__", get_particle)
 
     ;
 }
@@ -147,8 +158,14 @@ void make_ParticleTile(py::module &m, std::string allocstr)
         .def("swap",&ParticleTileType::swap)
         .def("get_particle_tile_data", &ParticleTileType::getParticleTileData,
              py::keep_alive<0, 1>())
-        .def("__setitem__", [](ParticleTileType & pt, int const v, SuperParticleType const value){ pt.getParticleTileData().setSuperParticle( value, v); })
-        .def("__getitem__", [](ParticleTileType & pt, int const v){ return pt.getParticleTileData().getSuperParticle(v); })
+        .def("__setitem__", [](ParticleTileType & pt, int const v, SuperParticleType const & value){
+            auto const index = static_cast<int>(pyAMReX::checked_index(v, pt.size(), "ParticleTile"));
+            pt.getParticleTileData().setSuperParticle(value, index);
+        })
+        .def("__getitem__", [](ParticleTileType & pt, int const v){
+            auto const index = static_cast<int>(pyAMReX::checked_index(v, pt.size(), "ParticleTile"));
+            return pt.getParticleTileData().getSuperParticle(index);
+        })
     ;
 
     if constexpr (!T_ParticleType::is_soa_particle) {
