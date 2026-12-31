@@ -14,7 +14,7 @@ import subprocess
 import sys
 import sysconfig
 
-from setuptools import Extension, setup
+from setuptools import Distribution, Extension, setup
 from setuptools.command.build import build
 from setuptools.command.build_ext import build_ext
 
@@ -53,8 +53,17 @@ class CopyPreBuild(build):
             PYAMREX_libdir,
             dst_path,
             dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns("chk*", "diags*", "plt*"),
+            ignore=shutil.ignore_patterns(
+                "__pycache__", "*.pyc", "chk*", "diags*", "plt*"
+            ),
         )
+
+
+class BinaryDistribution(Distribution):
+    """Keep prebuilt-artifact wheels correctly tagged as platform wheels."""
+
+    def has_ext_modules(self):
+        return True
 
 
 class CMakeExtension(Extension):
@@ -310,6 +319,7 @@ setup(
     },
     # CMake: self-built as extension module
     ext_modules=cxx_modules,
+    distclass=BinaryDistribution,
     cmdclass=cmdclass,
     options={"bdist_wheel": {"py_limited_api": PY_LIMITED_API}},
     zip_safe=False,

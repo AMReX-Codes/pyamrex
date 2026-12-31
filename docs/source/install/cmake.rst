@@ -94,6 +94,7 @@ CMake Option                    Default & Values                             Des
 ``pyAMReX_INSTALL``             **ON**/OFF                                   Enable install targets for pyAMReX
 ``PY_PIP_OPTIONS``              ``-v``                                       Additional options for ``pip``, e.g., ``-vvv;-q``
 ``PY_PIP_INSTALL_OPTIONS``      *None*                                       Additional options for ``pip install``, e.g., ``--user;-q``
+``PY_PIP_BUILD_ISOLATION``      ON/**OFF**                                   Build the Python wheel in an isolated build environment
 ``Python_EXECUTABLE``           (newest found)                               Path to Python executable
 =============================== ============================================ ===========================================================
 
