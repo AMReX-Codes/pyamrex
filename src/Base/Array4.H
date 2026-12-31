@@ -9,14 +9,17 @@
 #include "dlpack/DLPackHelpers.H"
 
 #include <AMReX_Array4.H>
-#include <AMReX_BLassert.H>
 #include <AMReX_GpuContainers.H>
 #include <AMReX_IntVect.H>
 
+#include <algorithm>
+#include <array>
 #include <complex>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <sstream>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -37,12 +40,12 @@ namespace pyAMReX
         // F->C index conversion here
         // p[(i-begin[0])+(j-begin[1])*jstride+(k-begin[2])*kstride+n*nstride];
         // Here [jkn]stride is obtained with get_stride<[123]>(). (0 is the unit stride i-direction.)
-        // Buffer dimensions: zero-size shall not skip dimension
+        // Zero-size dimensions are kept, so that an empty Array4 shows no elements
         auto shape = nb::make_tuple(
-            nb::ssize_t(a4.end[3] <= a4.begin[3] ? 1 : a4.end[3]-a4.begin[3]),
-            nb::ssize_t(a4.end[2] <= a4.begin[2] ? 1 : a4.end[2]-a4.begin[2]),
-            nb::ssize_t(a4.end[1] <= a4.begin[1] ? 1 : a4.end[1]-a4.begin[1]),
-            nb::ssize_t(a4.end[0] <= a4.begin[0] ? 1 : a4.end[0]-a4.begin[0]) // fastest varying index
+            nb::ssize_t(a4.end[3] <= a4.begin[3] ? 0 : a4.end[3]-a4.begin[3]),
+            nb::ssize_t(a4.end[2] <= a4.begin[2] ? 0 : a4.end[2]-a4.begin[2]),
+            nb::ssize_t(a4.end[1] <= a4.begin[1] ? 0 : a4.end[1]-a4.begin[1]),
+            nb::ssize_t(a4.end[0] <= a4.begin[0] ? 0 : a4.end[0]-a4.begin[0]) // fastest varying index
         );
         // buffer protocol strides are in bytes, AMReX strides are elements
         auto const strides = nb::make_tuple(
@@ -74,7 +77,7 @@ namespace pyAMReX
         //d["descr"] = ...;
         // we currently only need this
         using T_no_cv = std::remove_cv_t<T>;
-        d["typestr"] = pyAMReX::buffer_format<T_no_cv>();
+        d["typestr"] = pyAMReX::array_typestr<T_no_cv>();
 
         d["version"] = 3;
         return d;
@@ -95,8 +98,7 @@ namespace pyAMReX
         info.device = dlpack::detect_device_from_pointer(a4.dataPtr(),
                                                          &info.host_accessible);
         info.dtype = dlpack::get_dlpack_dtype<T_no_cv>();
-        // F->C index conversion here, as in array_interface above;
-        // DLPack (unlike the buffer protocol) expects true zero extents
+        // F->C index conversion here, as in array_interface above
         info.shape = {
             std::int64_t(a4.end[3] <= a4.begin[3] ? 0 : a4.end[3]-a4.begin[3]),
             std::int64_t(a4.end[2] <= a4.begin[2] ? 0 : a4.end[2]-a4.begin[2]),
@@ -122,7 +124,7 @@ namespace pyAMReX
 
         using T_no_cv = std::remove_cv_t<T>;
 
-        // dispatch simpler via: pyAMReX::buffer_format<T>() naming
+        // dispatch simpler via: pyAMReX::array_typestr<T>() naming
         // but note the _const suffix that might be needed
         auto const array_name = std::string("Array4_").append(typestr);
         nb::class_< Array4<T> > py_array4(m, array_name.c_str());
@@ -152,27 +154,118 @@ namespace pyAMReX
             //.def(nb::init< T*, Dim3 const &, Dim3 const &, int >())
 
             /* init from a numpy or other buffer protocol array: non-owning view
+             *
+             * NumPy normalizes a source to an aligned array of type T. If that array
+             * owns its data and nothing else references it, then it is a temporary
+             * that writes would not reach, e.g., a converted copy, so we reject it.
+             * This check is best effort: it relies on CPython reference counts and
+             * misses a temporary that an __array__ method wraps in a view or subclass.
+             *
+             * Either object can be the only owner of the memory: an __array__ method
+             * can return a view without a reference to the source, and an
+             * __array_interface__ property can create a buffer on each access. So the
+             * Array4 keeps both alive, which is what makes the view memory-safe, whatever
+             * the reference count says.
+             *
+             * Keep this overload last: it matches any argument, so later ones never run.
              */
-            .def("__init__", [](Array4<T> *a4,
-                                nb::ndarray<nb::numpy, T, nb::ndim<3>, nb::device::cpu> arr) {
+            .def("__init__", [array_name](nb::pointer_and_handle<Array4<T>> self,
+                                          pyAMReX::array_like<T> const & src) {
+                // on failure, this raises the error from the source
+                pyAMReX::HostArray<T> const arr(src);
+                if (arr.is_temporary())
+                    throw nb::type_error(("Array4 is a non-owning view, but this source cannot be "
+                        "viewed as '" + pyAMReX::array_typestr<T_no_cv>() + "' without a temporary. "
+                        "Copy it first, e.g., with numpy.array(source, dtype=..., order='C').").c_str());
+
+                // a const Array4 can view any source
+                if constexpr (is_not_const<T>())
+                {
+                    if (!arr.flag("writeable"))
+                        throw nb::value_error((array_name + " is a writeable view, but this source is "
+                            "read-only. Use " + array_name + "_const or copy the source first, e.g., "
+                            "with numpy.array(source, order='C').").c_str());
+                }
+
+                if (arr.shape.size() != 3)
+                    throw nb::value_error((array_name + " can only view 3D arrays at the moment, but "
+                        "this source is " + std::to_string(arr.shape.size()) + "D.").c_str());
                 // TODO:
                 //   In 2D, Array4 still needs to be accessed with (i,j,k) or (i,j,k,n), with k = 0.
                 //   Likewise in 1D.
                 //   We could also add support for 4D numpy arrays, treating the slowest
                 //   varying index as component "n".
 
-                new (a4) Array4<T>();
-                a4->p = arr.data();
-                a4->begin = IntVectND<4>{0, 0, 0, 0};
+                // AMReX indices are int
+                constexpr auto max_extent = static_cast<nb::ssize_t>(std::numeric_limits<int>::max());
+                if (std::any_of(arr.shape.begin(), arr.shape.end(),
+                                [](nb::ssize_t extent) { return extent > max_extent; }))
+                    throw nb::value_error((array_name + " cannot view this source, because an axis has "
+                        "more than " + std::to_string(max_extent) + " elements.").c_str());
+
+                // the i index has unit stride, and all strides are whole elements;
+                // the stride of an axis with a single element or in an empty array is
+                // never used
+                auto const item_size = static_cast<nb::ssize_t>(sizeof(T));
+                auto const uses_stride = [&arr](std::size_t axis) {
+                    return arr.size > 0 && arr.shape.at(axis) > 1;
+                };
+                if ((uses_stride(2) && arr.strides.at(2) != item_size) ||
+                    (uses_stride(1) && arr.strides.at(1) % item_size != 0) ||
+                    (uses_stride(0) && arr.strides.at(0) % item_size != 0))
+                    throw nb::value_error("Array4 is a non-owning view, but it cannot represent "
+                        "the strides of this source: the last axis needs a stride of one element "
+                        "and the others whole elements. Copy it first, e.g., with "
+                        "numpy.array(source, order='C').");
+
+                // strides in elements; unused strides are set as if the axis was contiguous
+                Long const jstride = uses_stride(1) ?
+                    static_cast<Long>(arr.strides.at(1) / item_size) :
+                    static_cast<Long>(arr.shape.at(2));
+                Long const kstride = uses_stride(0) ?
+                    static_cast<Long>(arr.strides.at(0) / item_size) :
+                    jstride * static_cast<Long>(arr.shape.at(1));
+
+                Array4<T> a4;
+
+                // In GPU builds, unless AMReX_ARRAY4_64BIT_INDEX is ON, AMReX stores the j and
+                // k strides as int and also adds up the offset of an element in 32 bit. As for
+                // the box of a BaseFab, less than 2^31 elements can be in reach.
+                using stride_t = std::remove_cvref_t<decltype(a4.stride.a[0])>;
+                if constexpr (std::is_same_v<stride_t, int>)
+                {
+                    // offset of the last element along an axis; limiting the stride avoids an
+                    // overflow here and is still too far
+                    constexpr Long int_max = std::numeric_limits<int>::max();
+                    auto const last_offset = [&](std::size_t axis, Long stride) {
+                        return uses_stride(axis) ?
+                            std::clamp(stride, -int_max, int_max) * static_cast<Long>(arr.shape.at(axis) - 1) :
+                            Long(0);
+                    };
+                    Long lowest = 0, highest = 0;
+                    for (Long const offset : {last_offset(2, 1), last_offset(1, jstride), last_offset(0, kstride)}) {
+                        lowest += std::min(offset, Long(0));
+                        highest += std::max(offset, Long(0));
+                    }
+                    if (lowest <= -int_max || highest >= int_max)
+                        throw nb::value_error((array_name + " cannot view this source, because its "
+                            "elements are too far apart for the 32-bit indices of this GPU build. "
+                            "View a smaller part, copy a source with gaps first, e.g., with "
+                            "numpy.array(source, order='C'), or build AMReX with "
+                            "AMReX_ARRAY4_64BIT_INDEX=ON.").c_str());
+                }
+
+                a4.p = arr.data();
+                a4.begin = IntVectND<4>{0, 0, 0, 0};
                 // C->F index conversion here
                 // p[(i-begin[0])+(j-begin[1])*jstride+(k-begin[2])*kstride+n*nstride];
-                a4->end[0] = (int)arr.shape(2); // fastest varying index
-                a4->end[1] = (int)arr.shape(1);
-                a4->end[2] = (int)arr.shape(0);
-                a4->end[3] = 1;
+                a4.end[0] = (int)arr.shape.at(2); // fastest varying index
+                a4.end[1] = (int)arr.shape.at(1);
+                a4.end[2] = (int)arr.shape.at(0);
+                a4.end[3] = 1;
                 // buffer protocol strides are in bytes, AMReX strides are
                 // elements.  In AMReX, 0 is the unit stride direction,
-                // which we do not need to set. For nb::ndarray, 2 is
+                // which we do not need to set. For the buffer protocol, 2 is
                 // the unit stride direction. If AMReX has a set function,
                 // we would do
                 //  a4.set_stride<0>(buf.strides.at(2)); // not needed
@@ -180,23 +273,26 @@ namespace pyAMReX
                 //  a4.set_stride<2>(buf.strides.at(0));
                 // Unfortunately, amrex::Array4 does not have a public function for setting
                 // strides. The j and k strides are stored at stride.a[0] and stride.a[1].
-                // note: nb::ndarray strides are in elements, too
-                a4->stride.a[0] = (int)arr.stride(1);
-                a4->stride.a[1] = (int)arr.stride(0);
+                a4.stride.a[0] = static_cast<stride_t>(jstride);
+                a4.stride.a[1] = static_cast<stride_t>(kstride);
                 // 3D == no component: stride here should not matter
-                auto const nstride = a4->template get_stride<2>() * (Long)arr.shape(0);
+                Long const nstride = kstride * static_cast<Long>(arr.shape.at(0));
                 // Since AMReX-Codes/amrex#6225, the component stride of an Array4 is stored
                 // separately in stride.n (and stride.a has only two elements); before that,
                 // it was stored at stride.a[2].
-                if constexpr (requires { a4->stride.n; }) {
-                    a4->stride.n = nstride;
+                if constexpr (requires { a4.stride.n; }) {
+                    a4.stride.n = nstride;
                 } else {
-                    a4->stride.a[2] = nstride;
+                    a4.stride.a[2] = nstride;
                 }
 
-                // todo: we could check and store here if the array buffer we got is read-only
-
-            }, nb::keep_alive<1, 2>())
+                new (self.p) Array4<T>(a4);
+                nb::keep_alive_obj(self.h, arr.array);
+                nb::keep_alive_obj(self.h, src);
+            },
+            "Non-owning view of a 3D array of this type, e.g., a NumPy array.\n\n"
+            "Raises if the view would need a converted copy or if an Array4 cannot represent the "
+            "dimensions, extents or strides of the source. Read-only sources need a const Array4.")
 
             /* init from __cuda_array_interface__: non-owning view
              * TODO
@@ -246,22 +342,45 @@ namespace pyAMReX
                 // nb::tuple to std::vector
                 auto const a4i = pyAMReX::array_interface(a4);
                 auto const shape = nb::cast<std::vector<nb::ssize_t>>(a4i["shape"]);
-                auto const strides_bytes = nb::cast<std::vector<nb::ssize_t>>(a4i["strides"]);
 
-                // allocate host memory copy
-                auto numpy = nb::module_::import_("numpy");
-                auto h_owner = numpy.attr("empty")(
-                    shape, numpy.attr("dtype")(pyAMReX::buffer_format<T_no_cv>())
-                );
-                auto h_data = nb::cast<nb::ndarray<nb::numpy, T_no_cv>>(h_owner);
+                // allocate host memory copy: always C-contiguous, even if a4 has other strides
+                nb::object const h_data = nb::module_::import_("numpy").attr("empty")(
+                    shape, pyAMReX::array_typestr<T_no_cv>());
+                if (a4.size() == 0) { return h_data; }
 
-                // sync copy: host data is unpinned
-                Gpu::copy(Gpu::deviceToHost,
-                    a4.dataPtr(), a4.dataPtr() + a4.size(),
-                    h_data.data()
-                );
-                return h_owner;
-            }, nb::rv_policy::move)
+                // AMReX index order (i,j,k,n), strides in elements
+                std::array<Long, 4> const strides = {
+                    1,
+                    a4.template get_stride<1>(),
+                    a4.template get_stride<2>(),
+                    a4.template get_stride<3>()
+                };
+
+                // Copy as many elements at once as are contiguous, which is all of them
+                // for AMReX-owned memory and at least a row in i, and loop over the others.
+                std::array<Long, 4> loop = {shape[3], shape[2], shape[1], shape[0]};
+                Long chunk = 1;
+                for (int d = 0; d < 4 && (loop[d] == 1 || strides[d] == chunk); ++d) {
+                    chunk *= loop[d];
+                    loop[d] = 1;
+                }
+
+                T_no_cv * dst = nb::cast<nb::ndarray<nb::numpy, T_no_cv>>(h_data).data();
+                for (Long n = 0; n < loop[3]; ++n) {
+                    for (Long k = 0; k < loop[2]; ++k) {
+                        for (Long j = 0; j < loop[1]; ++j) {
+                            T const * src = a4.dataPtr() + j*strides[1] + k*strides[2] + n*strides[3];
+                            Gpu::copyAsync(Gpu::deviceToHost, src, src + chunk, dst);
+                            dst += chunk;
+                        }
+                    }
+                }
+                // host data is unpinned
+                Gpu::streamSynchronize();
+
+                return h_data;
+            },
+            "Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.")
 
             //.def("__contains__", &Array4<T>::contains)  // syntax: "other in b"
             .def("contains", [](Array4<T> const& a4, int i, int j, int k) noexcept {

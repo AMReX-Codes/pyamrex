@@ -13,7 +13,9 @@
 #include <complex>
 #include <cstdint>
 #include <iterator>
+#include <memory>
 #include <sstream>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -23,6 +25,9 @@ namespace
     /** CPU: __array_interface__ v3
      *
      * https://numpy.org/doc/stable/reference/arrays.interface.html
+     *
+     * This keeps the meaning of the indices: [row, column]. Only the strides
+     * depend on the storage order of the matrix.
      */
     template<
         class T,
@@ -37,20 +42,13 @@ namespace
         using namespace amrex;
 
         auto d = nb::dict();
-        // provide C index order for shape and strides
-        auto shape = m.ordering == Order::F ? nb::make_tuple(
-            nb::ssize_t(NRows),
-            nb::ssize_t(NCols)  // fastest varying index
-        ) : nb::make_tuple(
-            nb::ssize_t(NCols),
-            nb::ssize_t(NRows)  // fastest varying index
-        );
+        auto const shape = nb::make_tuple(nb::ssize_t(NRows), nb::ssize_t(NCols));
         // buffer protocol strides are in bytes
-        auto const strides = m.ordering == Order::F ? nb::make_tuple(
-            nb::ssize_t(sizeof(T) * NCols),
-            nb::ssize_t(sizeof(T))  // fastest varying index
+        auto const strides = ORDER == Order::F ? nb::make_tuple(
+            nb::ssize_t(sizeof(T)),  // fastest varying index
+            nb::ssize_t(sizeof(T) * NRows)
         ) : nb::make_tuple(
-            nb::ssize_t(sizeof(T) * NRows),
+            nb::ssize_t(sizeof(T) * NCols),
             nb::ssize_t(sizeof(T))  // fastest varying index
         );
         bool const read_only = false;  // note: we could decide on is_not_const,
@@ -76,7 +74,7 @@ namespace
         //d["descr"] = ...;
         // we currently only need this
         using T_no_cv = std::remove_cv_t<T>;
-        d["typestr"] = pyAMReX::buffer_format<T_no_cv>();
+        d["typestr"] = pyAMReX::array_typestr<T_no_cv>();
 
         d["version"] = 3;
         return d;
@@ -185,7 +183,7 @@ namespace
         static constexpr Order ordering = SM::ordering;
         static constexpr int starting_index = SM::starting_index;
 
-        // dispatch simpler via: pyAMReX::buffer_format<T>() naming
+        // dispatch simpler via: pyAMReX::array_typestr<T>() naming
         // but note the _const suffix that might be needed
         auto const sm_name = std::string("SmallMatrix_")
             .append(std::to_string(row_size)).append("x").append(std::to_string(column_size))
@@ -226,34 +224,50 @@ namespace
             .def(nb::init<SM const &>())          // copy-init
 
             /* init from a numpy or other buffer protocol array: copy
+             *
+             * This keeps the meaning of the indices, whatever the memory layouts of the
+             * source and of this matrix are. Same as in the C++ constructor of SmallMatrix,
+             * nested lists are rows.
              */
-            .def("__init__", [](SM * self, nb::object const& input)
+            .def("__init__", [](SM * self, pyAMReX::array_like<T> const & source)
             {
-                auto const dtype = pyAMReX::buffer_format<T>();
-                auto normalized = nb::module_::import_("numpy").attr("asarray")(
-                    input,
-                    nb::arg("dtype") = nb::str(dtype.c_str()),
-                    nb::arg("order") = "C");
-                auto arr = nb::cast<nb::ndarray<nb::numpy, T>>(normalized);
+                pyAMReX::HostArray<T_no_cv> const arr(source);
                 constexpr bool is_vector = SM::column_size == 1 || SM::row_size == 1;
-                constexpr int sm_dim = is_vector ? 1 : 2;
-                if (arr.ndim() != sm_dim)
-                    throw std::runtime_error("The SmallMatrix to create is " + std::to_string(sm_dim) +
-                                             "D, but the passed array is " + std::to_string(arr.ndim()) + "D.");
-                if (arr.size() != SM::column_size * SM::row_size)
-                    throw std::runtime_error("Array size mismatch: Expected " + std::to_string(SM::column_size * SM::row_size) +
-                                             " elements, but passed " + std::to_string(arr.size()) + " elements.");
-
-                // TODO: check that strides are either exact or None in buf (e.g., F or C contiguous)
-                // TODO: transpose if SM order is not C?
+                constexpr int start = SM::starting_index;
 
                 new (self) SM{};
-                auto * src = arr.data();
-                std::copy(src, src + arr.size(), &self->template get<0>());
 
-                // todo: we could check and store here if the array buffer we got is read-only
+                if constexpr (is_vector) {
+                    if (arr.shape.size() == 1) {
+                        if (arr.size != SM::column_size * SM::row_size)
+                            throw std::runtime_error("Array size mismatch: Expected " + std::to_string(SM::column_size * SM::row_size) +
+                                                     " elements, but passed " + std::to_string(arr.size) + " elements.");
+                        for (int i = 0; i < SM::column_size * SM::row_size; ++i) {
+                            (*self)(i + start) = *arr.ptr(i);
+                        }
+                        return;
+                    }
+                }
 
-            })
+                if (arr.shape.size() != 2)
+                    throw std::runtime_error("The SmallMatrix to create is " + std::string(is_vector ? "1D or 2D" : "2D") +
+                                             ", but the passed array is " + std::to_string(arr.shape.size()) + "D.");
+                if (arr.shape[0] != SM::row_size || arr.shape[1] != SM::column_size)
+                    throw std::runtime_error("Array shape mismatch: Expected (" +
+                                             std::to_string(SM::row_size) + ", " + std::to_string(SM::column_size) +
+                                             ") for (rows, columns), but passed (" +
+                                             std::to_string(arr.shape[0]) + ", " + std::to_string(arr.shape[1]) + ").");
+                for (int i = 0; i < SM::row_size; ++i) {
+                    for (int j = 0; j < SM::column_size; ++j) {
+                        (*self)(i + start, j + start) = *arr.ptr(i, j);
+                    }
+                }
+
+            },
+            "Copy from an array or nested lists, e.g., a NumPy array.\n\n"
+            "The source is indexed as [row, column], like this matrix, whatever the memory layout "
+            "of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another "
+            "shape raises. Vectors also accept a 1D source.")
 
             /* init from __cuda_array_interface__: device-to-host copy
              * TODO
@@ -317,14 +331,13 @@ namespace
                 // stack value type alive
                 info.device = DLDevice{kDLCPU, 0};
                 info.dtype = dlpack::get_dlpack_dtype<T_no_cv>();
-                // C index order for shape and strides (in elements),
+                // indexed as [row, column], strides in elements,
                 // mirroring array_interface above
+                info.shape = {SM::row_size, SM::column_size};
                 if (SM::ordering == amrex::Order::F) {
-                    info.shape = {SM::row_size, SM::column_size};
-                    info.strides = {SM::column_size, 1};
+                    info.strides = {1, SM::row_size};
                 } else {
-                    info.shape = {SM::column_size, SM::row_size};
-                    info.strides = {SM::row_size, 1};
+                    info.strides = {SM::column_size, 1};
                 }
                 info.read_only = !pyAMReX::is_not_const<T>();
                 info.itemsize = sizeof(T_no_cv);

@@ -142,6 +142,17 @@ namespace
         return true;
     }
 
+    bool is_compact_column_major (DLPackInfo const& info)
+    {
+        if (info.strides.empty()) { return false; }  // row-major by definition
+        std::int64_t expected = 1;
+        for (std::size_t d = 0; d < info.shape.size(); ++d) {
+            if (info.shape[d] > 1 && info.strides[d] != expected) { return false; }
+            expected *= info.shape[d];
+        }
+        return true;
+    }
+
 #if defined(AMREX_USE_CUDA) || defined(AMREX_USE_HIP) || defined(AMREX_USE_SYCL)
     //! can the host access this memory in place?
     bool is_host_accessible (DLDeviceType device_type)
@@ -383,13 +394,15 @@ namespace
      */
     std::function<void()> make_copy (DLPackInfo& info, bool to_host)
     {
-        if (!is_compact_row_major(info)) {
+        bool const row_major = is_compact_row_major(info);
+        if (!row_major && !is_compact_column_major(info)) {
             throw nb::buffer_error(
                 "__dlpack__: copying a non-contiguous tensor is not supported");
         }
         auto const n = numel(info.shape);
         auto const nbytes = static_cast<std::size_t>(n) * info.itemsize;
-        info.strides.clear();  // a compact copy needs no strides
+        // a compact row-major copy needs no strides, others keep their layout
+        if (row_major || n == 0) { info.strides.clear(); }
 
         if (n == 0) {
             info.data = nullptr;

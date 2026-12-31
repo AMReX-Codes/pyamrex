@@ -36,12 +36,12 @@ namespace
         d["strides"] = nb::make_tuple(sizeof(ParticleType));
         d["typestr"] = "|V" + std::to_string(sizeof(ParticleType));
         nb::list descr;
-        descr.append(nb::make_tuple("x", pyAMReX::buffer_format<RealType>()));
+        descr.append(nb::make_tuple("x", pyAMReX::array_typestr<RealType>()));
 #if (AMREX_SPACEDIM >= 2)
-        descr.append(nb::make_tuple("y", pyAMReX::buffer_format<RealType>()));
+        descr.append(nb::make_tuple("y", pyAMReX::array_typestr<RealType>()));
 #endif
 #if (AMREX_SPACEDIM >= 3)
-        descr.append(nb::make_tuple("z", pyAMReX::buffer_format<RealType>()));
+        descr.append(nb::make_tuple("z", pyAMReX::array_typestr<RealType>()));
 #endif
 
         /* Note AMReX_Particle.H:
@@ -58,7 +58,7 @@ namespace
          */
         if constexpr (ParticleType::NReal > 0) {
             for(int ii=0; ii < ParticleType::NReal; ii++) {
-                descr.append(nb::make_tuple("rdata_"+std::to_string(ii),pyAMReX::buffer_format<RealType>()));
+                descr.append(nb::make_tuple("rdata_"+std::to_string(ii),pyAMReX::array_typestr<RealType>()));
             }
         }
 #ifdef AMREX_SINGLE_PRECISION_PARTICLES
@@ -66,10 +66,10 @@ namespace
             descr.append(nb::make_tuple("", "|V4"));  // empty space due to alignment
         }
 #endif
-        descr.append(nb::make_tuple("idcpu", pyAMReX::buffer_format<uint64_t>()) );
+        descr.append(nb::make_tuple("idcpu", pyAMReX::array_typestr<uint64_t>()) );
         if constexpr (ParticleType::NInt > 0) {
             for(int ii=0; ii < ParticleType::NInt; ++ii) {
-                descr.append(nb::make_tuple("idata_"+std::to_string(ii),pyAMReX::buffer_format<int>()));
+                descr.append(nb::make_tuple("idata_"+std::to_string(ii),pyAMReX::array_typestr<int>()));
             }
         }/*
         if constexpr (ParticleType::NInt % 2 != 0) {  // alignas

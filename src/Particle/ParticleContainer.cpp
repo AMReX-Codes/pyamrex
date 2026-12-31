@@ -8,48 +8,72 @@
 #include <AMReX_Particle.H>
 
 #include <cstdint>
+#include <cstring>
+#include <stdexcept>
+#include <string>
 
 
 namespace
 {
     using namespace amrex;
 
-    void pack_ids (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>, nb::device::cpu> idcpus,
-                   nb::ndarray<nb::numpy, amrex::Long, nb::ndim<1>, nb::device::cpu> ids)
+    /** Pack one value per particle into idcpus, e.g., its id
+     *
+     * This writes to the elements of idcpus with respect to its strides, which can
+     * be a field in an array of structs, also if that is not aligned. It raises if the
+     * writes would not reach the object that the caller passed.
+     *
+     * @tparam T type of the values
+     * @param name of the Python function, for errors
+     * @param target memory to write to
+     * @param values one per particle
+     * @param pack function that writes a value to an idcpu
+     */
+    template <typename T, typename F>
+    void pack_values (std::string const & name,
+                      nb::handle target,
+                      nb::handle values,
+                      F const & pack)
     {
-        if (idcpus.ndim() != 1) {
+        // an aligned copy would not reach the target
+        pyAMReX::HostArray<uint64_t> const idcpus(target, false);
+        pyAMReX::HostArray<T> const vals(values);
+
+        if (idcpus.is_temporary()) {
+            throw nb::type_error((name + " writes to its first argument, but this object cannot be "
+                "accessed as a uint64 array without a copy. Pass, e.g., a NumPy array with "
+                "dtype=numpy.uint64.").c_str());
+        }
+        if (idcpus.shape.size() != 1 || vals.shape.size() != 1) {
             throw std::runtime_error("Input should be 1-D NumPy array");
         }
-
-        if (idcpus.size() != ids.size()) {
+        if (idcpus.size != vals.size) {
             throw std::runtime_error("sizes do not match!");
         }
+        if (!idcpus.flag("writeable")) {
+            throw nb::value_error("array is not writeable");
+        }
 
-        int N = static_cast<int>(idcpus.shape(0));
-        auto * idcpus_ptr = idcpus.data();
-        auto * ids_ptr = ids.data();
-        for (int i = 0; i < N; i++) {
-            particle_impl::pack_id(idcpus_ptr[i], ids_ptr[i]);
+        for (nb::ssize_t i = 0; i < idcpus.size; ++i) {
+            uint64_t idcpu;
+            std::memcpy(&idcpu, idcpus.address(i), sizeof(idcpu));
+            pack(idcpu, *vals.ptr(i));
+            std::memcpy(idcpus.address(i), &idcpu, sizeof(idcpu));
         }
     }
 
-    void pack_cpus (nb::ndarray<nb::numpy, uint64_t, nb::ndim<1>, nb::device::cpu> idcpus,
-                    nb::ndarray<nb::numpy, int, nb::ndim<1>, nb::device::cpu> cpus)
+    void pack_ids (pyAMReX::array_like<uint64_t> const & idcpus,
+                   pyAMReX::array_like<amrex::Long> const & ids)
     {
-        if (idcpus.ndim() != 1) {
-            throw std::runtime_error("Input should be 1-D NumPy array");
-        }
+        pack_values<amrex::Long>("pack_ids", idcpus, ids,
+            [](uint64_t & idcpu, amrex::Long id) { particle_impl::pack_id(idcpu, id); });
+    }
 
-        if (idcpus.size() != cpus.size()) {
-            throw std::runtime_error("sizes do not match!");
-        }
-
-        int N = static_cast<int>(idcpus.shape(0));
-        auto * idcpus_ptr = idcpus.data();
-        auto * cpus_ptr = cpus.data();
-        for (int i = 0; i < N; i++) {
-            particle_impl::pack_cpu(idcpus_ptr[i], cpus_ptr[i]);
-        }
+    void pack_cpus (pyAMReX::array_like<uint64_t> const & idcpus,
+                    pyAMReX::array_like<int> const & cpus)
+    {
+        pack_values<int>("pack_cpus", idcpus, cpus,
+            [](uint64_t & idcpu, int cpu) { particle_impl::pack_cpu(idcpu, cpu); });
     }
 
     Long unpack_id (uint64_t idcpu) {
@@ -63,7 +87,7 @@ namespace
     template<typename T, T (*Unpack)(uint64_t)>
     nb::typed<nb::object, nb::ndarray<nb::numpy, T>>
     unpack_array (
-        nb::ndarray<nb::numpy, uint64_t, nb::c_contig, nb::device::cpu> idcpus)
+        nb::ndarray<nb::numpy, uint64_t const, nb::c_contig, nb::device::cpu> idcpus)
     {
         nb::list shape;
         for (std::size_t i = 0; i < idcpus.ndim(); ++i)
@@ -71,7 +95,7 @@ namespace
 
         auto numpy = nb::module_::import_("numpy");
         auto result = numpy.attr("empty")(
-            shape, numpy.attr("dtype")(pyAMReX::buffer_format<T>())
+            shape, pyAMReX::array_typestr<T>()
         );
         auto output = nb::cast<nb::ndarray<nb::numpy, T, nb::c_contig>>(result);
         auto const * input_ptr = idcpus.data();

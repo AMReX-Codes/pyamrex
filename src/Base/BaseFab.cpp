@@ -6,6 +6,7 @@
 #include "pyAMReX.H"
 
 #include "Array4.H"
+#include "BaseFab.H"
 
 #include <AMReX_FArrayBox.H>
 
@@ -39,10 +40,18 @@ namespace
             .def(nb::init< const Box&, int, T* >())
             .def(nb::init< const Box&, int, T const* >())
 
-            .def(nb::init< Array4<T> const& >(), nb::keep_alive<1, 2>())
-            .def(nb::init< Array4<T> const&, IndexType >(), nb::keep_alive<1, 2>())
-            .def(nb::init< Array4<T const> const& >(), nb::keep_alive<1, 2>())
-            .def(nb::init< Array4<T const> const&, IndexType >(), nb::keep_alive<1, 2>())
+            .def("__init__", [](BaseFab<T> * self, Array4<T> const & a4) {
+                pyAMReX::construct_fab(self, a4);
+            }, nb::keep_alive<1, 2>())
+            .def("__init__", [](BaseFab<T> * self, Array4<T> const & a4, IndexType t) {
+                pyAMReX::construct_fab(self, a4, t);
+            }, nb::keep_alive<1, 2>())
+            .def("__init__", [](BaseFab<T> * self, Array4<T const> const & a4) {
+                pyAMReX::construct_fab(self, a4);
+            }, nb::keep_alive<1, 2>())
+            .def("__init__", [](BaseFab<T> * self, Array4<T const> const & a4, IndexType t) {
+                pyAMReX::construct_fab(self, a4, t);
+            }, nb::keep_alive<1, 2>())
 
             //.def_static("initialize", &BaseFab<T>::Initialize )
             //.def_static("finalize", &BaseFab<T>::Finalize )

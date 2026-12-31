@@ -153,7 +153,7 @@ namespace
                      auto numpy = nb::module_::import_("numpy");
                      auto result = numpy.attr("empty")(
                          nb::make_tuple(dim),
-                         numpy.attr("dtype")(pyAMReX::buffer_format<int>())
+                         numpy.attr("dtype")(pyAMReX::array_typestr<int>())
                      );
                      auto array = nb::cast<nb::ndarray<nb::numpy, int, nb::ndim<1>>>(result);
                      int* ptr = array.data();

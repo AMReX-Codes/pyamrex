@@ -34,7 +34,7 @@ namespace
         d["data"] = nb::make_tuple(std::intptr_t(podvector.dataPtr()), read_only);
         d["shape"] = nb::make_tuple(podvector.size());
         d["strides"] = nb::none();
-        d["typestr"] = pyAMReX::buffer_format<T>();
+        d["typestr"] = pyAMReX::array_typestr<T>();
         d["version"] = 3;
         return d;
     }
@@ -151,7 +151,7 @@ namespace
     nb::ndarray<nb::numpy, T const, nb::ndim<1>, nb::c_contig>
     as_contiguous_1d(nb::object const & input, char const * const caller)
     {
-        auto const dtype = pyAMReX::buffer_format<T>();
+        auto const dtype = pyAMReX::array_typestr<T>();
         nb::object const normalized = nb::module_::import_("numpy").attr("asarray")(
             input,
             nb::arg("dtype") = nb::str(dtype.c_str()),

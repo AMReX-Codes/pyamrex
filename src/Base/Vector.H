@@ -33,7 +33,7 @@ namespace
         d["data"] = nb::make_tuple(std::intptr_t(vector.dataPtr()), read_only);
         d["shape"] = nb::make_tuple(vector.size());
         d["strides"] = nb::none();
-        d["typestr"] = pyAMReX::buffer_format<T>();
+        d["typestr"] = pyAMReX::array_typestr<T>();
         d["version"] = 3;
         return d;
     }

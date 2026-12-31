@@ -5,6 +5,8 @@
  */
 #include "pyAMReX.H"
 
+#include "BaseFab.H"
+
 #include <AMReX_FArrayBox.H>
 
 #include <istream>
@@ -30,10 +32,18 @@ void init_FArrayBox(nb::module_ &m) {
         //.def(nb::init< FArrayBox const &, MakeType, int, int >())
         .def(nb::init< Box const &, int, Real const* >())
         .def(nb::init< Box const &, int, Real* >())
-        .def(nb::init< Array4<Real> const& >(), nb::keep_alive<1, 2>())
-        .def(nb::init< Array4<Real> const&, IndexType >(), nb::keep_alive<1, 2>())
-        .def(nb::init< Array4<Real const> const& >(), nb::keep_alive<1, 2>())
-        .def(nb::init< Array4<Real const> const&, IndexType >(), nb::keep_alive<1, 2>())
+        .def("__init__", [](FArrayBox * self, Array4<Real> const & a4) {
+            pyAMReX::construct_fab(self, a4);
+        }, nb::keep_alive<1, 2>())
+        .def("__init__", [](FArrayBox * self, Array4<Real> const & a4, IndexType t) {
+            pyAMReX::construct_fab(self, a4, t);
+        }, nb::keep_alive<1, 2>())
+        .def("__init__", [](FArrayBox * self, Array4<Real const> const & a4) {
+            pyAMReX::construct_fab(self, a4);
+        }, nb::keep_alive<1, 2>())
+        .def("__init__", [](FArrayBox * self, Array4<Real const> const & a4, IndexType t) {
+            pyAMReX::construct_fab(self, a4, t);
+        }, nb::keep_alive<1, 2>())
 
         /*
         .def("read_from",

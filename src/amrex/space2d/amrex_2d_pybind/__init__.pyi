@@ -1536,7 +1536,12 @@ class Array4_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -1637,7 +1642,10 @@ class Array4_float:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.float32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.float32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -1807,7 +1815,12 @@ class Array4_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -1908,7 +1921,10 @@ class Array4_double:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.float64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -2017,7 +2033,12 @@ class Array4_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -2118,7 +2139,10 @@ class Array4_longdouble:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -2288,7 +2312,12 @@ class Array4_float_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -2367,7 +2396,10 @@ class Array4_float_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.float32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.float32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -2537,7 +2569,12 @@ class Array4_double_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -2616,7 +2653,10 @@ class Array4_double_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.float64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.float64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -2727,7 +2767,12 @@ class Array4_longdouble_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -2806,7 +2851,10 @@ class Array4_longdouble_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.longdouble]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -2976,7 +3024,12 @@ class Array4_cfloat:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.complex64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -3088,7 +3141,10 @@ class Array4_cfloat:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.complex64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.complex64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -3258,7 +3314,12 @@ class Array4_cdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.complex128]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -3370,7 +3431,10 @@ class Array4_cdouble:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.complex128]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.complex128]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -3547,7 +3611,12 @@ class Array4_cfloat_const:
             | typing.SupportsFloat
             | typing.SupportsIndex,
         ],
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -3626,7 +3695,10 @@ class Array4_cfloat_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.complex64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.complex64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -3805,7 +3877,12 @@ class Array4_cdouble_const:
             | typing.SupportsFloat
             | typing.SupportsIndex,
         ],
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -3884,7 +3961,10 @@ class Array4_cdouble_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.complex128]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.complex128]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -4054,7 +4134,12 @@ class Array4_short:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int16]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -4155,7 +4240,10 @@ class Array4_short:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int16]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int16]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -4325,7 +4413,12 @@ class Array4_int:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -4426,7 +4519,10 @@ class Array4_int:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -4596,7 +4692,12 @@ class Array4_long:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -4697,7 +4798,10 @@ class Array4_long:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -4867,7 +4971,12 @@ class Array4_longlong:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -4968,7 +5077,10 @@ class Array4_longlong:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -5138,7 +5250,12 @@ class Array4_short_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int16]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -5217,7 +5334,10 @@ class Array4_short_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int16]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int16]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -5387,7 +5507,12 @@ class Array4_int_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -5466,7 +5591,10 @@ class Array4_int_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -5636,7 +5764,12 @@ class Array4_long_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -5715,7 +5848,10 @@ class Array4_long_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -5887,7 +6023,12 @@ class Array4_longlong_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.int64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -5966,7 +6107,10 @@ class Array4_longlong_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.int64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.int64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -6136,7 +6280,12 @@ class Array4_ushort:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint16]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -6237,7 +6386,10 @@ class Array4_ushort:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint16]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint16]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -6407,7 +6559,12 @@ class Array4_uint:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -6508,7 +6665,10 @@ class Array4_uint:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -6678,7 +6838,12 @@ class Array4_ulong:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -6779,7 +6944,10 @@ class Array4_ulong:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -6949,7 +7117,12 @@ class Array4_ulonglong:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def __setitem__(
@@ -7050,7 +7223,10 @@ class Array4_ulonglong:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -7220,7 +7396,12 @@ class Array4_ushort_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint16]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -7299,7 +7480,10 @@ class Array4_ushort_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint16]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint16]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -7469,7 +7653,12 @@ class Array4_uint_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -7548,7 +7737,10 @@ class Array4_uint_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint32]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint32]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -7718,7 +7910,12 @@ class Array4_ulong_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -7797,7 +7994,10 @@ class Array4_ulong_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -7969,7 +8169,12 @@ class Array4_ulonglong_const:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Non-owning view of a 3D array of this type, e.g., a NumPy array.
+
+        Raises if the view would need a converted copy or if an Array4 cannot represent the dimensions, extents or strides of the source. Read-only sources need a const Array4.
+        """
     def __repr__(self) -> str: ...
     @typing.overload
     def contains(
@@ -8048,7 +8253,10 @@ class Array4_ulonglong_const:
             Raises an exception if dpnp is not installed
 
         """
-    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]: ...
+    def to_host(self) -> numpy.typing.NDArray[numpy.uint64]:
+        """
+        Copy to a new, C-contiguous NumPy array in host memory, indexed as n,z,y,x.
+        """
     def to_numpy(self, copy=False, order="F"):
         """
         Provide a NumPy view into an Array4.
@@ -8203,7 +8411,12 @@ class SmallMatrix_6x6_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -8248,11 +8461,11 @@ class SmallMatrix_6x6_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8261,7 +8474,7 @@ class SmallMatrix_6x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8288,7 +8501,7 @@ class SmallMatrix_6x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8306,11 +8519,11 @@ class SmallMatrix_6x6_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8319,7 +8532,7 @@ class SmallMatrix_6x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8335,11 +8548,11 @@ class SmallMatrix_6x6_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8348,7 +8561,7 @@ class SmallMatrix_6x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8472,7 +8685,12 @@ class SmallMatrix_6x1_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -8551,11 +8769,11 @@ class SmallMatrix_6x1_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8564,7 +8782,7 @@ class SmallMatrix_6x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8591,7 +8809,7 @@ class SmallMatrix_6x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8609,11 +8827,11 @@ class SmallMatrix_6x1_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8622,7 +8840,7 @@ class SmallMatrix_6x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8638,11 +8856,11 @@ class SmallMatrix_6x1_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8651,7 +8869,7 @@ class SmallMatrix_6x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8773,7 +8991,12 @@ class SmallMatrix_1x6_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -8852,11 +9075,11 @@ class SmallMatrix_1x6_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8865,7 +9088,7 @@ class SmallMatrix_1x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8892,7 +9115,7 @@ class SmallMatrix_1x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8910,11 +9133,11 @@ class SmallMatrix_1x6_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8923,7 +9146,7 @@ class SmallMatrix_1x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -8939,11 +9162,11 @@ class SmallMatrix_1x6_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -8952,7 +9175,7 @@ class SmallMatrix_1x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9060,7 +9283,12 @@ class SmallMatrix_6x6_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -9105,11 +9333,11 @@ class SmallMatrix_6x6_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9118,7 +9346,7 @@ class SmallMatrix_6x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9145,7 +9373,7 @@ class SmallMatrix_6x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9163,11 +9391,11 @@ class SmallMatrix_6x6_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9176,7 +9404,7 @@ class SmallMatrix_6x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9192,11 +9420,11 @@ class SmallMatrix_6x6_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9205,7 +9433,7 @@ class SmallMatrix_6x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9329,7 +9557,12 @@ class SmallMatrix_6x1_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -9408,11 +9641,11 @@ class SmallMatrix_6x1_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9421,7 +9654,7 @@ class SmallMatrix_6x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9448,7 +9681,7 @@ class SmallMatrix_6x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9466,11 +9699,11 @@ class SmallMatrix_6x1_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9479,7 +9712,7 @@ class SmallMatrix_6x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9495,11 +9728,11 @@ class SmallMatrix_6x1_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9508,7 +9741,7 @@ class SmallMatrix_6x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9630,7 +9863,12 @@ class SmallMatrix_1x6_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -9709,11 +9947,11 @@ class SmallMatrix_1x6_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9722,7 +9960,7 @@ class SmallMatrix_1x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9749,7 +9987,7 @@ class SmallMatrix_1x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9767,11 +10005,11 @@ class SmallMatrix_1x6_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9780,7 +10018,7 @@ class SmallMatrix_1x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9796,11 +10034,11 @@ class SmallMatrix_1x6_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9809,7 +10047,7 @@ class SmallMatrix_1x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9856,7 +10094,12 @@ class SmallMatrix_6x6_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -9901,11 +10144,11 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9914,7 +10157,7 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9941,7 +10184,7 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9959,11 +10202,11 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -9972,7 +10215,7 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -9988,11 +10231,11 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10001,7 +10244,7 @@ class SmallMatrix_6x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10064,7 +10307,12 @@ class SmallMatrix_6x1_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -10143,11 +10391,11 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10156,7 +10404,7 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10183,7 +10431,7 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10201,11 +10449,11 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10214,7 +10462,7 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10230,11 +10478,11 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10243,7 +10491,7 @@ class SmallMatrix_6x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10304,7 +10552,12 @@ class SmallMatrix_1x6_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -10383,11 +10636,11 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10396,7 +10649,7 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10423,7 +10676,7 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10441,11 +10694,11 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10454,7 +10707,7 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10470,11 +10723,11 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10483,7 +10736,7 @@ class SmallMatrix_1x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10589,7 +10842,12 @@ class SmallMatrix_3x6_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -10630,11 +10888,11 @@ class SmallMatrix_3x6_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10643,7 +10901,7 @@ class SmallMatrix_3x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10670,7 +10928,7 @@ class SmallMatrix_3x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10688,11 +10946,11 @@ class SmallMatrix_3x6_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10701,7 +10959,7 @@ class SmallMatrix_3x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10717,11 +10975,11 @@ class SmallMatrix_3x6_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10730,7 +10988,7 @@ class SmallMatrix_3x6_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10839,7 +11097,12 @@ class SmallMatrix_1x3_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_1x3_F_SI1_float: ...
@@ -10877,11 +11140,11 @@ class SmallMatrix_1x3_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10890,7 +11153,7 @@ class SmallMatrix_1x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10917,7 +11180,7 @@ class SmallMatrix_1x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10935,11 +11198,11 @@ class SmallMatrix_1x3_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10948,7 +11211,7 @@ class SmallMatrix_1x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -10964,11 +11227,11 @@ class SmallMatrix_1x3_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -10977,7 +11240,7 @@ class SmallMatrix_1x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11083,7 +11346,12 @@ class SmallMatrix_6x3_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_6x3_F_SI1_float: ...
@@ -11114,11 +11382,11 @@ class SmallMatrix_6x3_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11127,7 +11395,7 @@ class SmallMatrix_6x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11154,7 +11422,7 @@ class SmallMatrix_6x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11172,11 +11440,11 @@ class SmallMatrix_6x3_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11185,7 +11453,7 @@ class SmallMatrix_6x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11201,11 +11469,11 @@ class SmallMatrix_6x3_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11214,7 +11482,7 @@ class SmallMatrix_6x3_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11323,7 +11591,12 @@ class SmallMatrix_3x1_F_SI1_float:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float32]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_3x1_F_SI1_float: ...
@@ -11361,11 +11634,11 @@ class SmallMatrix_3x1_F_SI1_float:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11374,7 +11647,7 @@ class SmallMatrix_3x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11401,7 +11674,7 @@ class SmallMatrix_3x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11419,11 +11692,11 @@ class SmallMatrix_3x1_F_SI1_float:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11432,7 +11705,7 @@ class SmallMatrix_3x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11448,11 +11721,11 @@ class SmallMatrix_3x1_F_SI1_float:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11461,7 +11734,7 @@ class SmallMatrix_3x1_F_SI1_float:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11567,7 +11840,12 @@ class SmallMatrix_3x6_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -11608,11 +11886,11 @@ class SmallMatrix_3x6_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11621,7 +11899,7 @@ class SmallMatrix_3x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11648,7 +11926,7 @@ class SmallMatrix_3x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11666,11 +11944,11 @@ class SmallMatrix_3x6_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11679,7 +11957,7 @@ class SmallMatrix_3x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11695,11 +11973,11 @@ class SmallMatrix_3x6_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11708,7 +11986,7 @@ class SmallMatrix_3x6_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11817,7 +12095,12 @@ class SmallMatrix_1x3_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_1x3_F_SI1_double: ...
@@ -11855,11 +12138,11 @@ class SmallMatrix_1x3_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11868,7 +12151,7 @@ class SmallMatrix_1x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11895,7 +12178,7 @@ class SmallMatrix_1x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11913,11 +12196,11 @@ class SmallMatrix_1x3_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11926,7 +12209,7 @@ class SmallMatrix_1x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -11942,11 +12225,11 @@ class SmallMatrix_1x3_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -11955,7 +12238,7 @@ class SmallMatrix_1x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12061,7 +12344,12 @@ class SmallMatrix_6x3_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_6x3_F_SI1_double: ...
@@ -12092,11 +12380,11 @@ class SmallMatrix_6x3_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12105,7 +12393,7 @@ class SmallMatrix_6x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12132,7 +12420,7 @@ class SmallMatrix_6x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12150,11 +12438,11 @@ class SmallMatrix_6x3_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12163,7 +12451,7 @@ class SmallMatrix_6x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12179,11 +12467,11 @@ class SmallMatrix_6x3_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12192,7 +12480,7 @@ class SmallMatrix_6x3_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12301,7 +12589,12 @@ class SmallMatrix_3x1_F_SI1_double:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.float64]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_3x1_F_SI1_double: ...
@@ -12339,11 +12632,11 @@ class SmallMatrix_3x1_F_SI1_double:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12352,7 +12645,7 @@ class SmallMatrix_3x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12379,7 +12672,7 @@ class SmallMatrix_3x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12397,11 +12690,11 @@ class SmallMatrix_3x1_F_SI1_double:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12410,7 +12703,7 @@ class SmallMatrix_3x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12426,11 +12719,11 @@ class SmallMatrix_3x1_F_SI1_double:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12439,7 +12732,7 @@ class SmallMatrix_3x1_F_SI1_double:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12484,7 +12777,12 @@ class SmallMatrix_3x6_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     @typing.overload
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
@@ -12525,11 +12823,11 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12538,7 +12836,7 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12565,7 +12863,7 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12583,11 +12881,11 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12596,7 +12894,7 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12612,11 +12910,11 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12625,7 +12923,7 @@ class SmallMatrix_3x6_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12673,7 +12971,12 @@ class SmallMatrix_1x3_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_1x3_F_SI1_longdouble: ...
@@ -12711,11 +13014,11 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12724,7 +13027,7 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12751,7 +13054,7 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12769,11 +13072,11 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12782,7 +13085,7 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12798,11 +13101,11 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12811,7 +13114,7 @@ class SmallMatrix_1x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12856,7 +13159,12 @@ class SmallMatrix_6x3_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_6x3_F_SI1_longdouble: ...
@@ -12887,11 +13195,11 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12900,7 +13208,7 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12927,7 +13235,7 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12945,11 +13253,11 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12958,7 +13266,7 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -12974,11 +13282,11 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -12987,7 +13295,7 @@ class SmallMatrix_6x3_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -13035,7 +13343,12 @@ class SmallMatrix_3x1_F_SI1_longdouble:
     @typing.overload
     def __init__(
         self, arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.longdouble]
-    ) -> None: ...
+    ) -> None:
+        """
+        Copy from an array or nested lists, e.g., a NumPy array.
+
+        The source is indexed as [row, column], like this matrix, whatever the memory layout of either is. Thus, SmallMatrix(m.to_numpy()) is equal to m. A source with another shape raises. Vectors also accept a 1D source.
+        """
     def __mul__(
         self, arg0: typing.SupportsFloat | typing.SupportsIndex
     ) -> SmallMatrix_3x1_F_SI1_longdouble: ...
@@ -13073,11 +13386,11 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         Provide a CuPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -13086,7 +13399,7 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -13113,7 +13426,7 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -13131,11 +13444,11 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         Provide a NumPy view into an SmallMatrix.
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -13144,7 +13457,7 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -13160,11 +13473,11 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         https://docs.cupy.dev/en/stable/user_guide/basic.html#how-to-write-cpu-gpu-agnostic-code
 
         Note on the order of indices:
-        By default, this is as in AMReX in Fortran contiguous order, indexing as
-        x,y,z. This has performance implications for use in external libraries such
-        as cupy.
-        The order="C" option will index as z,y,x and perform better with cupy.
-        https://github.com/AMReX-Codes/pyamrex/issues/55#issuecomment-1579610074
+        By default, this keeps the indices of the matrix, [row, column], but starts
+        counting at zero.
+        The order="C" option returns the transposed matrix, indexing as
+        [column, row]. For the matrices in AMReX's default storage order, this is
+        contiguous in C order.
 
         Parameters
         ----------
@@ -13173,7 +13486,7 @@ class SmallMatrix_3x1_F_SI1_longdouble:
         copy : bool, optional
             Copy the data if true, otherwise create a view (default).
         order : string, optional
-            F order (default) or C. C is faster with external libraries.
+            F (default) indexes as [row, column], C as [column, row] (transposed).
 
         Returns
         -------
@@ -38607,11 +38920,11 @@ def min(arg0: RealVect, arg1: RealVect) -> RealVect: ...
 def pack_cpus(
     arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
     arg1: typing.Annotated[numpy.typing.ArrayLike, numpy.int32],
-) -> typing.Any: ...
+) -> None: ...
 def pack_ids(
     arg0: typing.Annotated[numpy.typing.ArrayLike, numpy.uint64],
     arg1: typing.Annotated[numpy.typing.ArrayLike, numpy.int64],
-) -> typing.Any: ...
+) -> None: ...
 @typing.overload
 def refine(arg0: Dim3, arg1: IntVect1D) -> Dim3: ...
 @typing.overload
