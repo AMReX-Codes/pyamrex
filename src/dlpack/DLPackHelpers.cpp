@@ -164,6 +164,17 @@ namespace
     }
 #endif
 
+    /** Read an integer from a sequence; accepts int and IntEnum items
+     *
+     * MSVC and older versions of NVCC cannot construct nb::int_ from seq[i]
+     * directly, because it converts to more than one type.
+     */
+    std::int32_t get_int (nb::sequence const& seq, int i)
+    {
+        nb::object const item = seq[i];
+        return nb::cast<std::int32_t>(nb::int_(item));
+    }
+
     bool want_versioned_capsule (nb::object const& max_version)
     {
         if (max_version.is_none()) { return false; }
@@ -180,8 +191,7 @@ namespace
                 "__dlpack__: max_version must be None or a "
                 "(major, minor) tuple of int");
         }
-        auto const major = nb::cast<long>(nb::int_(seq[0]));
-        return major >= 1;
+        return get_int(seq, 0) >= 1;
     }
 
     std::optional<DLDevice> parse_dl_device (nb::object const& dl_device)
@@ -201,10 +211,8 @@ namespace
                 "(device_type, device_id) tuple");
         }
         DLDevice device{};
-        // nb::int_ conversion accepts both plain int and IntEnum members
-        device.device_type = static_cast<DLDeviceType>(
-            nb::cast<std::int32_t>(nb::int_(seq[0])));
-        device.device_id = nb::cast<std::int32_t>(nb::int_(seq[1]));
+        device.device_type = static_cast<DLDeviceType>(get_int(seq, 0));
+        device.device_id = get_int(seq, 1);
         return device;
     }
 
