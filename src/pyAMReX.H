@@ -8,6 +8,8 @@
  */
 #pragma once
 
+#include <cstdio>  // nanobind 3.1.0 misses this include
+
 #include <nanobind/nanobind.h>
 #include <nanobind/make_iterator.h>
 #include <nanobind/ndarray.h>
