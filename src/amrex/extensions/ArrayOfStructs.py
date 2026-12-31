@@ -33,15 +33,15 @@ def aos_to_numpy(self, copy=False):
         # This supports a device-to-host copy.
         #
         # The to_host() returned object is a temporary, and
-        # np.array using the __array_interface__ protocol does
+        # np.asarray using the __array_interface__ protocol does
         # not keep it alive automatically unless it is stored
         # in an actual variable (tmp).
         tmp = self.to_host()
-        ret = np.array(tmp, copy=False)
+        ret = np.asarray(tmp, copy=False)
         assert ret.base is tmp
         return ret
     else:
-        return np.array(self, copy=False)
+        return np.asarray(self, copy=False)
 
 
 def aos_to_cupy(self, copy=False):

@@ -34,7 +34,7 @@ def test_array4_empty():
     assert emptyc.nComp == 0
 
 
-def test_array4():
+def test_array4(dlpack_writeable, from_dlpack):
     # from numpy (also a non-owning view)
     x = np.ones(
         (
@@ -61,7 +61,7 @@ def test_array4():
     assert arr[3, 2, 1] == 1
 
     # copy to numpy using DLPack
-    c_arr2np = np.from_dlpack(arr, copy=True)
+    c_arr2np = from_dlpack(arr, copy=True)
     assert c_arr2np.ndim == 4
     assert c_arr2np.dtype == np.dtype("double")
     print(f"c_arr2np: {c_arr2np.__array_interface__}")
@@ -81,10 +81,7 @@ def test_array4():
     assert v_arr2np[0, 1, 1, 1] == 43
     assert c_arr2np[0, 1, 1, 1] == 42
 
-    # write through the view
-    v_arr2np[0, 0, 0, 0] = 7
-    assert x[0, 0, 0] == 7
-    x[0, 0, 0] = 1
+    assert v_arr2np.flags.writeable == dlpack_writeable
 
     # copy array4 (view)
     c_arr = amr.Array4_double(arr)
@@ -692,18 +689,21 @@ def test_array4_dlpack_errors():
         arr.__dlpack__(copy=1)
 
 
-def test_array4_dlpack_keeps_alive(assert_keeps_python_alive):
+def test_array4_dlpack_keeps_alive(
+    assert_keeps_python_alive, dlpack_writeable, from_dlpack
+):
     x = np.ones((2, 3, 4))
     arr = amr.Array4_double(x)
 
     # the consuming array holds a reference on the producing Array4 ...
     view = assert_keeps_python_alive(arr, lambda: np.from_dlpack(arr))
-    # ... and mutations round-trip
-    view[0, 0, 0, 0] = 3
-    assert arr[0, 0, 0] == 3
+    # ... and shares its memory
+    arr[0, 0, 0] = 3
+    assert view[0, 0, 0, 0] == 3
+    assert view.flags.writeable == dlpack_writeable
 
     # a copy does not need to keep the producer alive, but stays valid
-    copied = np.from_dlpack(arr, copy=True)
+    copied = from_dlpack(arr, copy=True)
     arr = None
     view = None
     assert copied[0, 0, 0, 0] == 3
@@ -771,13 +771,13 @@ def test_array4_dlpack_cupy(mfab_device):
 @pytest.mark.skipif(
     amr.Config.gpu_backend != "CUDA", reason="Requires AMReX_GPU_BACKEND=CUDA"
 )
-def test_array4_dlpack_device_to_host(mfab_device):
+def test_array4_dlpack_device_to_host(mfab_device, from_dlpack):
     # np.from_dlpack(..., device="cpu") requests dl_device=(kDLCPU, 0),
     # which triggers a producer-side device-to-host copy
     mfab_device.set_val(7.0)
     for mfi in mfab_device:
         arr = mfab_device.array(mfi)
-        host = np.from_dlpack(arr, device="cpu")
+        host = from_dlpack(arr, device="cpu")
         assert np.all(host == 7.0)
 
         # copy=False must refuse the device-to-host transfer
@@ -821,7 +821,7 @@ def test_array4_dlpack_managed_device_id(boxarr, distmap):
 
 
 @pytest.mark.skipif(not amr.Config.have_gpu, reason="requires AMReX GPU support")
-def test_array4_dlpack_managed_host_view(boxarr, distmap):
+def test_array4_dlpack_managed_host_view(boxarr, distmap, from_dlpack):
     # managed/shared (unified) memory is host-accessible even though its DLPack
     # device type may be a device type (kDLOneAPI on SYCL, kDLROCM on HIP;
     # kDLCUDAManaged on CUDA). A CPU request must be zero-copy: copy=False must
@@ -835,11 +835,11 @@ def test_array4_dlpack_managed_host_view(boxarr, distmap):
     mf.set_val(3.0)
     for mfi in mf:
         arr = mf.array(mfi)
-        host = np.from_dlpack(arr, device="cpu", copy=False)
+        host = from_dlpack(arr, device="cpu", copy=False)
         assert np.all(host == 3.0)
-        # zero-copy: writing through the host view modifies the managed data
-        host[0, 0, 0, 0] = 9.0
-        assert arr[0, 0, 0] == 9.0
+        # zero-copy: the host view shows changes of the managed data
+        arr[0, 0, 0] = 9.0
+        assert host[0, 0, 0, 0] == 9.0
         break
 
 

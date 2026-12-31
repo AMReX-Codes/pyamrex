@@ -212,21 +212,22 @@ def test_fab_array4_extents(dim):
     assert out.stdout.split()[-1] == "checked"
 
 
-def test_basefab_dlpack(assert_keeps_python_alive):
+def test_basefab_dlpack(assert_keeps_python_alive, dlpack_writeable):
     box = amr.Box((0, 0, 0), (7, 7, 7))
     # pinned memory is host-accessible in CPU and GPU builds alike
     bf = amr.BaseFab_Real(box, 2, amr.The_Pinned_Arena())
 
     view = np.from_dlpack(bf)
     assert view.shape == (2, 8, 8, 8)
-    view[...] = 3.0
-    assert np.all(np.from_dlpack(bf) == 3.0)
+    np.array(bf, copy=False)[...] = 3.0
+    assert np.all(view == 3.0)
+    assert view.flags.writeable == dlpack_writeable
 
     # the consuming array keeps the BaseFab alive
     assert_keeps_python_alive(bf, lambda: np.from_dlpack(bf))
 
 
-def test_basefab_dlpack_readonly():
+def test_basefab_dlpack_readonly(dlpack_writeable):
     box = amr.Box((0, 0, 0), (3, 3, 3))
     bf = amr.BaseFab_Real(box, 1, amr.The_Pinned_Arena())
 
@@ -236,4 +237,4 @@ def test_basefab_dlpack_readonly():
 
     # the non-const path stays writable
     view = np.from_dlpack(bf.array())
-    assert view.flags.writeable
+    assert view.flags.writeable == dlpack_writeable

@@ -55,6 +55,45 @@ def assert_keeps_python_alive():
     return check
 
 
+@pytest.fixture(scope="session")
+def dlpack_writeable():
+    """Whether np.from_dlpack returns writeable views, as of NumPy 2.2.5
+
+    Older versions mark all views as read-only.
+    """
+    return np.lib.NumpyVersion(np.__version__) >= "2.2.5"
+
+
+@pytest.fixture(scope="session")
+def from_dlpack():
+    """np.from_dlpack with the device and copy arguments of NumPy 2.1
+
+    For older versions, this passes these requests to x.__dlpack__ itself.
+    """
+    if np.lib.NumpyVersion(np.__version__) >= "2.1.0":
+        return np.from_dlpack
+
+    class Request:
+        def __init__(self, x, request):
+            self._x = x
+            self._request = request
+
+        def __dlpack__(self, **kwargs):
+            return self._x.__dlpack__(**kwargs, **self._request)
+
+        def __dlpack_device__(self):
+            return self._request.get("dl_device", self._x.__dlpack_device__())
+
+    def from_dlpack(x, *, device=None, copy=None):
+        request = {"copy": copy}
+        if device is not None:
+            assert device == "cpu"
+            request["dl_device"] = (int(amr.DLDeviceType.kDLCPU), 0)
+        return np.from_dlpack(Request(x, request))
+
+    return from_dlpack
+
+
 @pytest.fixture(autouse=True, scope="function")
 def amrex_init(tmpdir):
     with tmpdir.as_cwd():

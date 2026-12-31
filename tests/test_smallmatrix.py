@@ -88,7 +88,7 @@ def test_smallmatrix_wrong_shape():
 
 
 @pytest.mark.parametrize("shape", [(6, 6), (3, 6), (6, 3), (6, 1), (1, 6)])
-def test_smallmatrix_numpy_round_trip(shape):
+def test_smallmatrix_numpy_round_trip(shape, from_dlpack):
     """All exports and the constructor keep the meaning of the indices"""
     rows, cols = shape
     SM = getattr(amr, f"SmallMatrix_{rows}x{cols}_F_SI1_double")
@@ -105,7 +105,7 @@ def test_smallmatrix_numpy_round_trip(shape):
         "array": np.array(m),
         "asarray": np.asarray(m),
         "DLPack": np.from_dlpack(m),
-        "DLPack copy": np.from_dlpack(m, copy=True),
+        "DLPack copy": from_dlpack(m, copy=True),
     }
     for name, y in exports.items():
         np.testing.assert_array_equal(y, x, err_msg=name)
@@ -240,7 +240,7 @@ def test_smallmatrix_to_np():
     assert x.flags["F_CONTIGUOUS"]
 
 
-def test_smallmatrix_dlpack(assert_keeps_python_alive):
+def test_smallmatrix_dlpack(assert_keeps_python_alive, dlpack_writeable):
     iden = amr.SmallMatrix_6x6_F_SI1_double.identity()
 
     # DLPack and __array_interface__/to_numpy expose the same view
@@ -252,12 +252,13 @@ def test_smallmatrix_dlpack(assert_keeps_python_alive):
     # host memory
     assert iden.__dlpack_device__() == (int(amr.DLDeviceType.kDLCPU), 0)
 
-    # writes through the view modify the matrix (a stack value type held
+    # the view shares the memory of the matrix (a stack value type held
     # alive by the capsule's producer reference)
     view = assert_keeps_python_alive(iden, lambda: np.from_dlpack(iden))
-    view[0, 1] = 5.0
-    assert iden[1, 2] == 5.0
-    assert iden[2, 1] == 0.0
+    iden[1, 2] = 5.0
+    assert view[0, 1] == 5.0
+    assert view[1, 0] == 0.0
+    assert view.flags.writeable == dlpack_writeable
 
     # long double has no DLPack representation: the protocol is not bound
     ld = amr.SmallMatrix_6x6_F_SI1_longdouble.zero()

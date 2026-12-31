@@ -45,7 +45,7 @@ def array4_to_numpy(self, copy=False, order="F"):
         # host-accessible memory (CPU, pinned, managed/shared USM): the
         # __array_interface__ exposes the host pointer regardless of the
         # DLPack device tag, unlike np.from_dlpack which is host-device only
-        data = np.array(self, copy=False)
+        data = np.asarray(self, copy=False)
 
     return reorder(data, order)
 
