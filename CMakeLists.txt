@@ -296,11 +296,11 @@ set(PY_PIP_OPTIONS "-v" CACHE STRING
     "Additional parameters to pass to `pip` as ; separated list")
 set(PY_PIP_INSTALL_OPTIONS "" CACHE STRING
     "Additional parameters to pass to `pip install` as ; separated list")
-option(pip-build-isolation
+option(PY_PIP_BUILD_ISOLATION
     "Build the Python wheel in an isolated build environment"
     OFF
 )
-if(pip-build-isolation)
+if(PY_PIP_BUILD_ISOLATION)
     set(_pyAMReX_PIP_BUILD_ISOLATION_OPTION "")
 else()
     set(_pyAMReX_PIP_BUILD_ISOLATION_OPTION "--no-build-isolation")
